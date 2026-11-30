@@ -13,6 +13,35 @@
 <!-- Google Identity Services (OAuth2 implicit grant) -->
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <link rel="stylesheet" href="./pdf-library.css?v=4">
+<style>
+  #topbar {
+    column-gap: 12px;
+    row-gap: 6px;
+    padding-inline: clamp(10px, 2vw, 24px);
+  }
+  #topbar .collection-nav {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  #topbar .topbar-actions {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  #topbar .topbar-actions button {
+    flex: 0 0 auto;
+    width: auto;
+    padding-inline: clamp(8px, 1vw, 14px);
+    white-space: nowrap;
+  }
+  @media (max-width: 768px) {
+    #topbar .topbar-actions { flex-basis: 100%; }
+  }
+</style>
 </head>
 <body>
 
@@ -28,8 +57,6 @@
     <span id="logo-sub">디자인 · 마케팅 아카이브</span>
     <span id="logo-main">레퍼런스 탐색기</span>
   </div>
-  <div style="width:1px;height:24px;background:var(--b2);margin:0 4px;"></div>
-  <div style="width:1px;height:24px;background:var(--b2);margin:0 4px;"></div>
 
   <nav class="collection-nav" aria-label="아카이브 페이지">
     <button type="button" id="nav-references" aria-current="page" onclick="setCollectionPage('references')">레퍼런스</button>
@@ -37,20 +64,19 @@
     <button type="button" id="nav-detailPages" onclick="setCollectionPage('detailPages')">상세페이지 모음 <span id="pdp-nav-count">0</span></button>
     <button type="button" id="nav-pdfs" onclick="setCollectionPage('pdfs')">PDF 자료실</button>
   </nav>
-  <button class="tb-btn primary" data-reference-only onclick="openAddModal()">+ 추가</button>
-  <button class="tb-btn" data-reference-only onclick="document.getElementById('file-input').click()">업로드</button>
-  <button class="tb-btn" id="gdrive-connect-btn" onclick="gdriveSignIn()">Google 연결</button>
-  <button class="tb-btn primary" id="gdrive-save-btn" onclick="saveToDrive()" title="현재 레퍼런스 변경사항을 Google Drive에 수동 저장합니다">💾 Drive에 저장</button>
-  <button class="tb-btn" id="gdrive-load-btn" onclick="loadFromDrive()">Drive 불러오기</button>
-  <button class="tb-btn" data-reference-only id="delete-all-btn" style="color:var(--red);border-color:rgba(255,69,58,.35);" onclick="deleteAllItems()" title="모아둔 레퍼런스를 전체 삭제">전체 삭제</button>
+  <div class="topbar-actions" role="group" aria-label="Drive 및 레퍼런스 관리">
+    <button class="tb-btn" id="gdrive-connect-btn" onclick="gdriveSignIn()">Google 연결</button>
+    <button class="tb-btn primary" id="gdrive-save-btn" onclick="saveToDrive()" title="현재 레퍼런스 변경사항을 Google Drive에 수동 저장합니다">💾 Drive에 저장</button>
+    <button class="tb-btn" id="gdrive-load-btn" onclick="loadFromDrive()">Drive 불러오기</button>
+    <button class="tb-btn" data-reference-only id="delete-all-btn" style="color:var(--red);border-color:rgba(255,69,58,.35);" onclick="deleteAllItems()" title="모아둔 레퍼런스를 전체 삭제">전체 삭제</button>
 
-  <input type="file" id="file-input" multiple accept="image/*,video/*" style="display:none" onchange="handleFileInput(event)">
-  <!-- Google Drive 상태 표시 -->
-  <div id="gdrive-status" style="font-size:11px;color:var(--t3);white-space:nowrap;">Drive 미연결</div>
-  <!-- Drive Client ID 미설정 시 경고 배너 -->
-  <button id="gdrive-setup-banner" onclick="openGdriveSetup()" style="display:none;background:rgba(255,159,10,0.18);border:1px solid rgba(255,159,10,0.45);color:var(--orange);font-family:var(--fn);font-size:11px;font-weight:600;padding:5px 12px;border-radius:8px;cursor:pointer;white-space:nowrap;transition:all .15s;">⚙ Drive Client ID 설정 필요</button>
-  <div id="autosave-indicator" style="font-size:10px;color:var(--t3);white-space:nowrap;transition:color .3s;" title="자동저장 상태">●</div>
-  <span class="spacer"></span>
+    <input type="file" id="file-input" multiple accept="image/*,video/*" style="display:none" onchange="handleFileInput(event)">
+    <!-- Google Drive 상태 표시 -->
+    <div id="gdrive-status" style="font-size:11px;color:var(--t3);white-space:nowrap;">Drive 미연결</div>
+    <!-- Drive Client ID 미설정 시 경고 배너 -->
+    <button id="gdrive-setup-banner" onclick="openGdriveSetup()" style="display:none;background:rgba(255,159,10,0.18);border:1px solid rgba(255,159,10,0.45);color:var(--orange);font-family:var(--fn);font-size:11px;font-weight:600;padding:5px 12px;border-radius:8px;cursor:pointer;white-space:nowrap;transition:all .15s;">⚙ Drive Client ID 설정 필요</button>
+    <div id="autosave-indicator" style="font-size:10px;color:var(--t3);white-space:nowrap;transition:color .3s;" title="자동저장 상태">●</div>
+  </div>
 
 </div>
 
