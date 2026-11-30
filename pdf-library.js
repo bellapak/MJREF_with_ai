@@ -28,21 +28,27 @@ function renderPdfLibrary() {
     return;
   }
 
-  const container = pdfNode('div', '', 'pdf-blocks');
+  const table = pdfNode('table', '', 'pdf-table');
+  const heading = table.createTHead().insertRow();
+  for (const label of ['PDF 제목', '간단 설명', '업로드일']) {
+    const cell = pdfNode('th', label);
+    cell.scope = 'col';
+    heading.append(cell);
+  }
+  const body = table.createTBody();
   for (const file of filtered) {
-    const row = pdfNode('article');
+    const row = body.insertRow();
     const link = pdfNode('a', pdfFileTitle(file), 'pdf-file-link');
     link.href = 'https://drive.google.com/file/d/' + encodeURIComponent(file.id) + '/view';
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
-    const description = pdfNode('p', file.description || '', 'pdf-summary');
-    const date = pdfNode('p', file.createdTime ? pdfDate.format(new Date(file.createdTime)) : '', 'pdf-date');
-    const title = pdfNode('h2');
+    const description = pdfNode('td', file.description || '', 'pdf-summary');
+    const date = pdfNode('td', file.createdTime ? pdfDate.format(new Date(file.createdTime)) : '', 'pdf-date');
+    const title = pdfNode('td');
     title.append(link);
     row.append(title, description, date);
-    container.append(row);
   }
-  results.append(container);
+  results.append(table);
 }
 
 async function loadPdfLibrary({ authorize = false } = {}) {
