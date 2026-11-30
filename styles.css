@@ -1611,3 +1611,36 @@ body{font-size:13px;}
   padding: 4px 8px;
   white-space: nowrap;
 }
+
+.collection-nav { position: relative; }
+.collection-nav button[aria-current="page"] { box-shadow: none; }
+.collection-indicator {
+  position: absolute;
+  inset: 0 auto auto 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+  transition: transform 150ms ease-out, width 150ms ease-out;
+}
+#reference-more {
+  inset: 64px clamp(10px, 2vw, 24px) auto auto;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--b2);
+  border-radius: 8px;
+  background: var(--s1);
+}
+#gdrive-save-btn { min-width: 90px; }
+#gdrive-save-btn:disabled { cursor: wait; opacity: .75; }
+#ref-bulk-toolbar { min-inline-size: min(250px, 100%); }
+#ref-bulk-toolbar .bulk-actions { justify-content: flex-end; min-height: 34px; }
+.bulk-count { font-size: 11px; color: var(--t2); white-space: nowrap; }
+#board-wrap > .paste-bar { flex-wrap: wrap; align-items: center; }
+#paste-read-btn { min-width: 88px; }
+.card-bulk-check:checked { animation: card-check-pop 150ms ease-out; }
+@keyframes card-check-pop { 50% { transform: scale(1.18); } }
+@media (prefers-reduced-motion: reduce) {
+  .collection-indicator { transition: none; }
+  .card-bulk-check:checked { animation: none; }
+}

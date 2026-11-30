@@ -1276,6 +1276,20 @@ async function uploadDataFile(){
 // 새로고침 전후 모두 로컬 IndexedDB에서 원본 파일을 복구해 Drive에 저장합니다.
 // 기존에 성공한 슬라이드는 재업로드하지 않으므로 부분 실패 뒤 재시도가 가능합니다.
 let driveSaveBusy=false;
+async function saveDriveFromButton(){
+  if(driveSaveBusy||driveSignInBusy||copyDriveLoading||aiSyncBusy)return saveToDrive();
+  const button=$('gdrive-save-btn');
+  clearTimeout(saveDriveFromButton.resetTimer);
+  button.disabled=true;
+  button.textContent='저장 중…';
+  try{
+    button.textContent=await saveToDrive()?'✓ 저장 완료':'다시 저장';
+  }finally{
+    button.disabled=false;
+    saveDriveFromButton.resetTimer=setTimeout(()=>{button.textContent='Drive 저장';},2400);
+  }
+}
+
 async function saveToDrive(silent=false){
   if(driveSaveBusy||driveSignInBusy||copyDriveLoading||aiSyncBusy){if(!silent)showToast('Drive 작업이 진행 중입니다. 완료 후 다시 눌러 주세요.','');return false;}
   driveSaveBusy=true;
@@ -2139,11 +2153,20 @@ function dropZoneNode(){
   return div; 
 }
 
+function showQuickAddResult(count, unit='개'){
+  const button=$('paste-read-btn');
+  if(!button)return;
+  clearTimeout(showQuickAddResult.resetTimer);
+  button.textContent=`✓ ${count}${unit} 추가됨`;
+  showQuickAddResult.resetTimer=setTimeout(()=>{button.textContent='붙여넣기';},1800);
+}
+
 function pasteBarNode(){
   const div=document.createElement('div'); div.id='paste-bar'; div.className='paste-bar';
-  div.innerHTML=`<div><strong>붙여넣기 / 빠른 추가</strong><span>이미지 2장 이상 함께 추가 → 캐러셀 1개 · 파일 선택 / 드래그 앤 드롭</span></div><div class="paste-actions"><button type="button" id="paste-read-btn">클립보드 읽기</button><button type="button" id="paste-upload-btn">파일 선택</button></div>`;
+  div.innerHTML=`<div><strong>빠른 추가</strong></div><div class="paste-actions"><button type="button" id="paste-read-btn">붙여넣기</button><button type="button" id="paste-upload-btn">파일 선택</button></div>`;
   div.ondragover=onDragOver; div.ondragleave=onDragLeave; div.ondrop=onDrop;
   div.querySelector('#paste-read-btn').onclick=readClipboardNow;
+  div.querySelector('#paste-read-btn').setAttribute('aria-live','polite');
   div.querySelector('#paste-upload-btn').onclick=()=>$('file-input')?.click();
   return div;
 }
@@ -2227,9 +2250,21 @@ function updateBulkToolbars(){
     }
     const actions=document.createElement('div');actions.className='bulk-actions';root.append(actions);
     const create=(label,fn,primary=false,disabled=false)=>{const b=document.createElement('button');b.type='button';b.className='tb-btn'+(primary?' primary':'');b.textContent=label;b.disabled=disabled;b.onclick=fn;actions.append(b);};
-    create(toPdp?'전체 선택':'현재 검색결과 전체 선택',selectAllCurrentResults);
-    create(toPdp?`상세페이지 모음으로${selected.length?` (${selected.length})`:''}`:'선택 → 레퍼런스 모음',()=>bulkMoveCollection(toPdp?'detailPage':'references'),true,!selected.length);
-    if(selected.length)create('선택 해제',clearBulkSelection);
+    if(toPdp&&selected.length){
+      const count=document.createElement('span');
+      count.className='bulk-count';
+      count.setAttribute('role','status');
+      count.textContent=`${selected.length}개 선택`;
+      actions.append(count);
+      create('상세페이지로 이동',()=>bulkMoveCollection('detailPage'),true);
+      create('해제',clearBulkSelection);
+    }else{
+      create(toPdp?'전체 선택':'현재 검색결과 전체 선택',selectAllCurrentResults);
+      if(!toPdp){
+        create('선택 → 레퍼런스 모음',()=>bulkMoveCollection('references'),true,!selected.length);
+        if(selected.length)create('선택 해제',clearBulkSelection);
+      }
+    }
   }
 }
 function moveCardQuick(id,destination){
@@ -2700,6 +2735,7 @@ async function addQuickFiles(inputFiles, sourceType='quick_add'){
   const single=(images.length===1?1:0)+videos.length;
   const summary=[carousel?`이미지 ${images.length}장 → 캐러셀 1개`:'',single?`단일 파일 ${single}개`:'',ignored?`지원하지 않는 파일 ${ignored}개 제외`:''].filter(Boolean).join(' · ');
   showToast(`${summary} 추가 완료 · Drive 저장은 수동입니다.`, 'success');
+  showQuickAddResult(images.length+videos.length, !videos.length ? '장' : '개');
   return {carousel,single,ignored};
 }
 
@@ -2728,7 +2764,8 @@ async function addPastedFiles(files){
     const file=f.name?f:new File([f],safeName,{type:f.type||'image/png'});
     items.unshift(fileToItem(file,{title:safeName,sourceType:'paste'}));
   });
-  saveData(); renderAll();
+  if(!(await saveData()))return 0;
+  renderAll();
   return arr.length;
 }
 
@@ -2736,7 +2773,7 @@ function handlePaste(cd){
   if(!cd) return;
   let added=0;
   const files=[...(cd.files||[])].filter(f=>/^image\//.test(f.type||'') || /^video\//.test(f.type||''));
-  if(files.length){ addPastedFiles(files).then(n=>{ if(n) showToast(`${n}개 붙여넣기 완료`,'success'); }); return; }
+  if(files.length){ addPastedFiles(files).then(n=>{ if(n){showQuickAddResult(n);showToast(`${n}개 붙여넣기 완료`,'success');} }); return; }
   
   const stringJobs=[];
   for(const item of cd.items||[]){
@@ -2747,7 +2784,7 @@ function handlePaste(cd){
       stringJobs.push(new Promise(resolve=>item.getAsString(s=>{ const url=(s||'').trim(); if(/^https?:\/\//.test(url)){ items.unshift(normalizeItem({id:uid(),title:url.split('/').pop()||'URL 레퍼런스',src:url,type:guessType(url),sourceType:'paste_url',ts:Date.now()})); added++; } resolve(); })));
     }
   }
-  Promise.all(stringJobs).then(()=>{ if(added){ saveData(); renderAll(); showToast(`${added}개 붙여넣기 완료`,'success'); } });
+  Promise.all(stringJobs).then(async()=>{ if(added&&await saveData()){ renderAll(); showQuickAddResult(added); showToast(`${added}개 붙여넣기 완료`,'success'); } });
 }
 
 async function tryClipboardPaste(e){ 
@@ -2774,15 +2811,15 @@ async function readClipboardNow(e){
           }
         }
       }
-      if(added){ saveData(); renderAll(); showToast(`${added}개 붙여넣기 완료`,'success'); return; }
+      if(added){ if(await saveData()){renderAll();showQuickAddResult(added);showToast(`${added}개 붙여넣기 완료`,'success');} return; }
     }
     const text=await navigator.clipboard.readText();
-    if(/^https?:\/\//.test(text.trim())){ addUrlItem(text.trim()); showToast('URL 붙여넣기 완료','success'); return; }
+    if(/^https?:\/\//.test(text.trim())){ if(await addUrlItem(text.trim())){showQuickAddResult(1);showToast('URL 붙여넣기 완료','success');} return; }
     showToast('클립보드에서 이미지나 URL을 찾지 못했어요','error');
   }catch(err){ console.error(err); showToast('브라우저 권한상 Ctrl+V를 눌러 붙여넣어주세요','error'); }
 }
 
-async function addUrlItem(url){ items.push(normalizeItem({id:uid(),title:url.split('/').pop()||'URL 레퍼런스',src:url,type:guessType(url),ts:Date.now()})); await saveData(); renderAll(); }
+async function addUrlItem(url){ items.push(normalizeItem({id:uid(),title:url.split('/').pop()||'URL 레퍼런스',src:url,type:guessType(url),ts:Date.now()})); const saved=await saveData(); if(saved)renderAll(); return saved; }
 
 function installReliablePasteListener(){
   if(window.__refboardPasteInstalled) return;
@@ -3248,6 +3285,11 @@ window.addEventListener('DOMContentLoaded',()=>{
   clearLegacyBrowserApiKeys();
   loadLocal();
   initCopyCollection();
+  const nav=document.querySelector('.collection-nav');
+  const navResize=new ResizeObserver(positionCollectionIndicator);
+  navResize.observe(nav);
+  nav.querySelectorAll('button').forEach(button=>navResize.observe(button));
+  positionCollectionIndicator();
   normalizeCategoryGroups();
   const taxonomyMigrated=ensureDefaultTaxonomy();
   installReliablePasteListener();
@@ -3309,6 +3351,14 @@ function normalizeCopyNotes(value){
       updatedAt:Number.isFinite(n.updatedAt)?n.updatedAt:0};
   });
 }
+function positionCollectionIndicator(){
+  const indicator=document.querySelector('.collection-indicator');
+  const active=indicator?.parentElement.querySelector('[aria-current="page"]');
+  if(!active)return;
+  indicator.style.width=`${active.offsetWidth-12}px`;
+  indicator.style.transform=`translate(${active.offsetLeft+6}px,${active.offsetTop+active.offsetHeight-2}px)`;
+}
+
 function setCollectionPage(page){
   if(!['references','copies','detailPages','pdfs'].includes(page))page='references';
   collectionPage=page;
@@ -3330,6 +3380,8 @@ function setCollectionPage(page){
   if(isCopy){renderCopies();renderCopyLinkPicker();}
   if(isDetail)renderDetailPages();
   if(isPdf)loadPdfLibrary();
+  $('reference-more').hidePopover();
+  positionCollectionIndicator();
   updateBulkToolbars();
 }
 function copyDraftChanged(){

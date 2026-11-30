@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>레퍼런스 탐색기</title>
-<link rel="stylesheet" href="./styles.css?v=20261130-tight-shadows">
+<link rel="stylesheet" href="./styles.css?v=20261130-interactions">
 <!-- Google Fonts -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -65,12 +65,16 @@
     <button type="button" id="nav-copies" onclick="setCollectionPage('copies')">카피 모음 <span id="copy-nav-count">0</span></button>
     <button type="button" id="nav-detailPages" onclick="setCollectionPage('detailPages')">상세페이지 모음 <span id="pdp-nav-count">0</span></button>
     <button type="button" id="nav-pdfs" onclick="setCollectionPage('pdfs')">PDF 자료실</button>
+    <span class="collection-indicator" aria-hidden="true"></span>
   </nav>
   <div class="topbar-actions" role="group" aria-label="Drive 및 레퍼런스 관리">
     <button class="tb-btn" id="gdrive-connect-btn" onclick="gdriveSignIn()">Google 연결</button>
-    <button class="tb-btn primary" id="gdrive-save-btn" onclick="saveToDrive()" title="현재 레퍼런스 변경사항을 Google Drive에 수동 저장합니다">💾 Drive에 저장</button>
+    <button class="tb-btn primary" id="gdrive-save-btn" onclick="saveDriveFromButton()" title="현재 레퍼런스 변경사항을 Google Drive에 수동 저장합니다">Drive 저장</button>
     <button class="tb-btn" id="gdrive-load-btn" onclick="loadFromDrive()">Drive 불러오기</button>
-    <button class="tb-btn" data-reference-only id="delete-all-btn" style="color:var(--red);border-color:rgba(255,69,58,.35);" onclick="deleteAllItems()" title="모아둔 레퍼런스를 전체 삭제">전체 삭제</button>
+    <button type="button" class="tb-btn" data-reference-only popovertarget="reference-more" aria-label="레퍼런스 더보기" title="레퍼런스 더보기">···</button>
+    <div id="reference-more" popover data-reference-only>
+    <button class="tb-btn" data-reference-only id="delete-all-btn" style="color:var(--red);border-color:rgba(255,69,58,.35);" onclick="this.parentElement.hidePopover();deleteAllItems()" title="모아둔 레퍼런스를 전체 삭제">전체 삭제</button>
+    </div>
 
     <input type="file" id="file-input" multiple accept="image/*,video/*" style="display:none" onchange="handleFileInput(event)">
     <!-- Google Drive 상태 표시 -->
@@ -404,7 +408,7 @@
   aria-hidden="true"></div>
 
 
-<script src="./app.js?v=20261130-pdf-library"></script>
+<script src="./app.js?v=20261130-interactions"></script>
 <script src="./pdf-library.js?v=4"></script>
 </body>
 </html>
