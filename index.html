@@ -24,6 +24,29 @@
   #topbar .collection-nav {
     max-width: 100%;
     flex-wrap: wrap;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    isolation: isolate;
+  }
+  #topbar .collection-nav button {
+    position: relative;
+    z-index: 1;
+  }
+  #topbar .collection-nav button[aria-current="page"] {
+    background: transparent;
+  }
+  #topbar .collection-indicator {
+    margin-inline-start: 0;
+    z-index: 0;
+  }
+  #topbar .collection-indicator::before {
+    content: "";
+    position: absolute;
+    inset: auto 0 100%;
+    height: 25px;
+    border-radius: 6px 6px 0 0;
+    background: var(--s3);
   }
   #topbar .topbar-actions {
     display: flex;
