@@ -56,3 +56,20 @@
 #pdf-upload-form label { font-size: 13px; }
 #pdf-upload-form label span { display: inline; color: var(--t2); }
 #pdf-upload-form .pdf-actions { justify-content: flex-end; }
+.pdf-date-actions { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.pdf-edit {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--b2);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--t2);
+  font: 16px/1 system-ui;
+  cursor: pointer;
+}
+.pdf-edit:hover, .pdf-edit:focus-visible { color: var(--accent); border-color: var(--accent); }
+#pdf-file-controls { display: grid; gap: 8px; }
+#pdf-paste { justify-self: start; }
+#pdf-selected-file { color: var(--t2); font-size: 12px; overflow-wrap: anywhere; }
+#pdf-selected-file:empty { display: none; }

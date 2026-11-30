@@ -12,7 +12,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
 <!-- Google Identity Services (OAuth2 implicit grant) -->
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<link rel="stylesheet" href="./pdf-library.css?v=3">
+<link rel="stylesheet" href="./pdf-library.css?v=4">
 </head>
 <body>
 
@@ -237,7 +237,11 @@
   <dialog id="pdf-upload-dialog" aria-labelledby="pdf-upload-title">
     <form id="pdf-upload-form">
       <h2 id="pdf-upload-title">PDF 올리기</h2>
-      <label>PDF 파일<input id="pdf-file" type="file" accept="application/pdf,.pdf" required></label>
+      <div id="pdf-file-controls">
+        <label>PDF 파일<input id="pdf-file" type="file" accept="application/pdf,.pdf"></label>
+        <button type="button" class="tb-btn" id="pdf-paste">붙여넣기</button>
+        <span id="pdf-selected-file" role="status"></span>
+      </div>
       <label>제목<input id="pdf-name" type="text" required maxlength="255"></label>
       <label>간단 설명 <span>(선택)</span><textarea id="pdf-description" rows="3" maxlength="1000"></textarea></label>
       <p id="pdf-upload-status" role="status"></p>
@@ -374,6 +378,6 @@
 
 
 <script src="./app.js?v=20261130-pdf-library"></script>
-<script src="./pdf-library.js?v=3"></script>
+<script src="./pdf-library.js?v=4"></script>
 </body>
 </html>
