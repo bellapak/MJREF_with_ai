@@ -2142,11 +2142,8 @@ function pasteBarNode(){
   const div=document.createElement('div'); div.id='paste-bar'; div.className='paste-bar';
   div.innerHTML=`<div><strong>붙여넣기 / 빠른 추가</strong><span>이미지 2장 이상 함께 추가 → 캐러셀 1개 · 파일 선택 / 드래그 앤 드롭</span></div><div class="paste-actions"><button type="button" id="paste-read-btn">클립보드 읽기</button><button type="button" id="paste-upload-btn">파일 선택</button></div>`;
   div.ondragover=onDragOver; div.ondragleave=onDragLeave; div.ondrop=onDrop;
-  div.onclick=(e)=>{ if(e.target.id==='paste-upload-btn') $('file-input')?.click(); };
-  setTimeout(()=>{
-    $('paste-read-btn')?.addEventListener('click', readClipboardNow);
-    $('paste-upload-btn')?.addEventListener('click', ()=>$('file-input')?.click());
-  },0);
+  div.querySelector('#paste-read-btn').onclick=readClipboardNow;
+  div.querySelector('#paste-upload-btn').onclick=()=>$('file-input')?.click();
   return div;
 }
 
@@ -2222,11 +2219,15 @@ function updateBulkToolbars(){
     root.hidden=!active; if(!active)continue;
     const toPdp=collectionPage==='references';
     root.replaceChildren();
-    const title=document.createElement('strong');title.textContent=selected.length?`${selected.length}개 선택됨`:'원하는 카드를 체크하면 한 번에 이동할 수 있어요';root.append(title);
+    if (!toPdp) {
+      const title=document.createElement('strong');
+      title.textContent=selected.length?`${selected.length}개 선택됨`:'원하는 카드를 체크하면 한 번에 이동할 수 있어요';
+      root.append(title);
+    }
     const actions=document.createElement('div');actions.className='bulk-actions';root.append(actions);
     const create=(label,fn,primary=false,disabled=false)=>{const b=document.createElement('button');b.type='button';b.className='tb-btn'+(primary?' primary':'');b.textContent=label;b.disabled=disabled;b.onclick=fn;actions.append(b);};
-    create('현재 검색결과 전체 선택',selectAllCurrentResults);
-    create(toPdp?'선택 → 상세페이지 모음':'선택 → 레퍼런스 모음',()=>bulkMoveCollection(toPdp?'detailPage':'references'),true,!selected.length);
+    create(toPdp?'전체 선택':'현재 검색결과 전체 선택',selectAllCurrentResults);
+    create(toPdp?`상세페이지 모음으로${selected.length?` (${selected.length})`:''}`:'선택 → 레퍼런스 모음',()=>bulkMoveCollection(toPdp?'detailPage':'references'),true,!selected.length);
     if(selected.length)create('선택 해제',clearBulkSelection);
   }
 }
@@ -2303,7 +2304,7 @@ function renderBoard(){
   updateBulkToolbars();
   
   const frag = document.createDocumentFragment();
-  frag.appendChild(pasteBarNode());
+  if (!$('paste-bar')) $('board-wrap').prepend(pasteBarNode());
   
   if(referenceItems().length===0){ 
     frag.appendChild(dropZoneNode()); 

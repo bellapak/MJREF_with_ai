@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>레퍼런스 탐색기</title>
-<link rel="stylesheet" href="./styles.css?v=20261118-drive-auth-v3">
+<link rel="stylesheet" href="./styles.css?v=20261130-compact-search">
 <!-- Google Fonts -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -131,7 +131,10 @@
   <div id="board-area">
     <section class="search-hero" aria-label="레퍼런스 통합 검색">
       <div class="search-hero-top"><div><div class="search-eyebrow">YOUR CREATIVE INDEX</div><h1>어떤 레퍼런스를 찾으세요?</h1><p>광고 · 인플루언서 · SNS · 브랜드 · 공연을 하나의 콘텐츠 아카이브에서 분석</p></div><button type="button" class="mobile-filter-trigger" onclick="toggleMobileSidebar()">☷ 필터 탐색</button></div>
-      <div id="search-wrap" class="search-hero-input"><span class="hero-search-symbol">⌕</span><input id="search-input" type="search" placeholder="예: 인플루언서 실사용 리뷰, 공연 굿즈, 브랜드 세계관…" aria-label="레퍼런스 검색" oninput="debouncedRenderBoard()"><kbd>/</kbd></div>
+      <div class="reference-search-row">
+        <div id="search-wrap" class="search-hero-input"><span class="hero-search-symbol">⌕</span><input id="search-input" type="search" placeholder="예: 인플루언서 실사용 리뷰, 공연 굿즈, 브랜드 세계관…" aria-label="레퍼런스 검색" oninput="debouncedRenderBoard()"><kbd>/</kbd></div>
+        <div id="ref-bulk-toolbar" class="ref-bulk-toolbar" role="group" aria-label="검색 결과 선택 및 이동" hidden></div>
+      </div>
       <div class="search-hero-bottom"><span id="search-results-label">전체 레퍼런스 탐색</span><div class="search-hero-tools"><button type="button" onclick="clearNavigatorFilters()">조건 초기화</button><span id="count-label">0개</span><div class="view-toggle"><button class="vt-btn active" id="grid-btn" title="그리드 뷰" onclick="setView('grid')">⊞</button><button class="vt-btn" id="list-btn" title="리스트 뷰" onclick="setView('list')">≡</button></div></div></div>
       <div id="active-filter-chips" class="active-filter-chips" aria-live="polite"></div>
     </section>
@@ -142,7 +145,6 @@
     </section>
     <!-- BOARD TAB -->
     <div id="board-wrap">
-      <div id="ref-bulk-toolbar" class="ref-bulk-toolbar" hidden></div>
       <div id="board" class="grid-view">
         <div id="drop-zone" tabindex="0"
           ondragover="onDragOver(event)" ondragleave="onDragLeave()" ondrop="onDrop(event)"
@@ -340,6 +342,6 @@
   aria-hidden="true"></div>
 
 
-<script src="./app.js?v=20261130"></script>
+<script src="./app.js?v=20261130-compact-search"></script>
 </body>
 </html>

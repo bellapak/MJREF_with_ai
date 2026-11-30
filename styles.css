@@ -1537,3 +1537,77 @@ body{font-size:13px;}
   border-radius:8px;background:transparent;color:inherit;cursor:pointer;white-space:nowrap}
 .storage-feedback .storage-feedback-close{padding:3px 7px;font-size:15px;border:0}
 @media(max-width:600px){.storage-feedback{left:12px;right:12px;bottom:12px;flex-wrap:wrap}}
+
+/* Keep reference search controls and quick add compact above the cards. */
+.search-hero {
+  padding: 12px clamp(12px, 2vw, 22px) 8px;
+}
+.search-hero h1 {
+  margin: 2px 0;
+  font-size: clamp(19px, 2.2vw, 24px);
+}
+.reference-search-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 8px 0 5px;
+}
+.reference-search-row #search-wrap.search-hero-input {
+  flex: 1 1 240px;
+  width: auto;
+  min-width: 0;
+  margin: 0;
+}
+.reference-search-row #search-wrap.search-hero-input input {
+  height: 39px;
+  padding: 8px 42px 8px 36px;
+}
+.reference-search-row .hero-search-symbol {
+  left: 11px;
+  top: 7px;
+  font-size: 23px;
+}
+.reference-search-row #search-wrap kbd {
+  right: 12px;
+  top: 9px;
+}
+#ref-bulk-toolbar:not([hidden]) {
+  position: static;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+#board-area .ai-sync-strip {
+  margin: 4px clamp(12px, 2vw, 22px);
+  padding: 5px 9px;
+  gap: 4px 12px;
+}
+#board-area .ai-sync-actions button {
+  padding: 4px 8px;
+}
+#board-wrap {
+  padding: 0 clamp(12px, 2vw, 22px) 12px;
+}
+#board-wrap > .paste-bar {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  flex-flow: row wrap;
+  gap: 4px 10px;
+  margin: 0 0 6px;
+  padding: 5px 9px;
+  border-radius: 10px;
+}
+#board-wrap > .paste-bar strong {
+  margin: 0;
+}
+#board-wrap > .paste-bar .paste-actions {
+  width: auto;
+}
+#board-wrap > .paste-bar button {
+  padding: 4px 8px;
+  white-space: nowrap;
+}
