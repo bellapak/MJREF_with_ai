@@ -1185,13 +1185,14 @@ async function getResumableUploadProgress(sessionUrl, size){
   throw new Error(`업로드 세션 확인 실패 (${res.status}): ${detail.slice(0,200)}`);
 }
 
-async function uploadBlobToDrive(blob,name,mimeType,parentId=null){
+async function uploadBlobToDrive(blob,name,mimeType,parentId=null,description=''){
   if(!(blob instanceof Blob)) throw new Error(`${name}: 업로드할 원본 파일을 찾을 수 없습니다.`);
   const folderId=parentId || await ensureAssetFolder();
   const type=mimeType||blob.type||'application/octet-stream';
   const metadata={name,parents:[folderId],mimeType:type};
+  if(description)metadata.description=description;
 
-  const begin=await driveFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,thumbnailLink',{
+  const begin=await driveFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,name,mimeType,thumbnailLink,description,createdTime',{
     method:'POST',
     headers:{'Content-Type':'application/json; charset=UTF-8','X-Upload-Content-Type':type,'X-Upload-Content-Length':String(blob.size)},
     body:JSON.stringify(metadata)
@@ -3271,7 +3272,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   document.addEventListener('keydown',event=>{
     const tag=event.target?.tagName?.toLowerCase();
     if(event.key==='/'&&!event.ctrlKey&&!event.metaKey&&!['input','textarea','select'].includes(tag)){
-      event.preventDefault();$(collectionPage==='copies'?'copy-search':collectionPage==='detailPages'?'pdp-search':'search-input')?.focus();
+      event.preventDefault();$(collectionPage==='copies'?'copy-search':collectionPage==='detailPages'?'pdp-search':collectionPage==='pdfs'?'pdf-search':'search-input')?.focus();
     }
     if(event.key==='Escape'&&document.activeElement?.id==='search-input')document.activeElement.blur();
     if(event.key==='Escape'&&!$('pdp-preview-modal')?.hidden)closeDetailPagePreview();
@@ -3309,14 +3310,17 @@ function normalizeCopyNotes(value){
   });
 }
 function setCollectionPage(page){
-  if(!['references','copies','detailPages'].includes(page))page='references';
+  if(!['references','copies','detailPages','pdfs'].includes(page))page='references';
   collectionPage=page;
   const isCopy=collectionPage==='copies',isDetail=collectionPage==='detailPages';
   document.body.classList.toggle('copy-mode',isCopy);
   document.body.classList.toggle('pdp-mode',isDetail);
+  const isPdf=collectionPage==='pdfs';
+  document.body.classList.toggle('pdf-mode',isPdf);
+  $('pdf-page').hidden=!isPdf;
   $('copy-page').hidden=!isCopy;
   $('detail-page').hidden=!isDetail;
-  for(const name of ['references','copies','detailPages']){
+  for(const name of ['references','copies','detailPages','pdfs']){
     const button=$('nav-'+name);
     if(name===collectionPage)button.setAttribute('aria-current','page');
     else button.removeAttribute('aria-current');
@@ -3325,6 +3329,7 @@ function setCollectionPage(page){
   closeMobileSidebar();
   if(isCopy){renderCopies();renderCopyLinkPicker();}
   if(isDetail)renderDetailPages();
+  if(isPdf)loadPdfLibrary();
   updateBulkToolbars();
 }
 function copyDraftChanged(){
