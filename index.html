@@ -39,14 +39,22 @@
   #topbar .collection-indicator {
     margin-inline-start: 0;
     z-index: 0;
+    background: transparent;
   }
   #topbar .collection-indicator::before {
     content: "";
     position: absolute;
-    inset: auto 0 100%;
-    height: 25px;
+    inset: auto -5% calc(100% - 1.25px);
+    height: 27.5px;
     border-radius: 6px 6px 0 0;
     background: var(--s3);
+  }
+  #topbar .collection-indicator::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--accent);
   }
   #topbar .topbar-actions {
     display: flex;
