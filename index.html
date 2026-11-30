@@ -14,6 +14,8 @@
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <link rel="stylesheet" href="./pdf-library.css?v=4">
 <style>
+  .reference-search-row #search-wrap.search-hero-input input { padding-inline-end: 78px; }
+  #search-wrap kbd { white-space: nowrap; }
   #topbar {
     column-gap: 12px;
     row-gap: 6px;
@@ -160,7 +162,7 @@
     <section class="search-hero" aria-label="레퍼런스 통합 검색">
       <div class="search-hero-top"><div><h1>레퍼런스 검색</h1></div><button type="button" class="mobile-filter-trigger" onclick="toggleMobileSidebar()">☷ 필터 탐색</button></div>
       <div class="reference-search-row">
-        <div id="search-wrap" class="search-hero-input"><span class="hero-search-symbol">⌕</span><input id="search-input" type="search" placeholder="예: 인플루언서 실사용 리뷰, 공연 굿즈, 브랜드 세계관…" aria-label="레퍼런스 검색" oninput="debouncedRenderBoard()"><kbd>/</kbd></div>
+        <div id="search-wrap" class="search-hero-input"><span class="hero-search-symbol">⌕</span><input id="search-input" type="search" placeholder="예: 인플루언서 실사용 리뷰, 공연 굿즈, 브랜드 세계관…" aria-label="레퍼런스 검색" oninput="debouncedRenderBoard()"><kbd title="/ 키를 누르면 검색창으로 이동" aria-label="검색창으로 이동하는 단축키: 슬래시">단축키 /</kbd></div>
         <div id="ref-bulk-toolbar" class="ref-bulk-toolbar" role="group" aria-label="검색 결과 선택 및 이동" hidden></div>
       </div>
       <div class="search-hero-bottom"><span id="search-results-label">전체 레퍼런스 탐색</span><div class="search-hero-tools"><button type="button" onclick="clearNavigatorFilters()">조건 초기화</button><span id="count-label">0개</span><div class="view-toggle"><button class="vt-btn active" id="grid-btn" title="그리드 뷰" onclick="setView('grid')">⊞</button><button class="vt-btn" id="list-btn" title="리스트 뷰" onclick="setView('list')">≡</button></div></div></div>
