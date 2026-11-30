@@ -1644,3 +1644,72 @@ body{font-size:13px;}
   .collection-indicator { transition: none; }
   .card-bulk-check:checked { animation: none; }
 }
+
+
+/* Use type, spacing and row alignment to group archive content. */
+.area-selector {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+.area-selector :is(.area-nav-all, .area-nav-item) {
+  grid-column: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto;
+  align-items: baseline;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  box-shadow: none;
+}
+.area-selector .area-nav-code { display: none; }
+.area-selector :is(.area-nav-all, .area-nav-item):hover { background: var(--s3); }
+.area-selector :is(.area-nav-all, .area-nav-item).is-active {
+  background: rgba(0, 100, 255, .07);
+  color: var(--accent);
+}
+.area-count-audit { padding: 4px 8px; border: 0; background: transparent; }
+.facet-filter-tree .facet-filter,
+.facet-filter-tree .facet-filter[open] {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.facet-filter-tree .facet-filter summary { padding-block: 7px; }
+.facet-filter-tree .facet-filter summary::before { top: 3px; }
+.facet-filter-tree .facet-filter summary:hover { color: var(--accent); }
+.facet-filter-tree .facet-filter summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.facet-domain-hint { padding: 6px 0; border: 0; background: transparent; }
+#board-area .search-hero { border-bottom: 0; }
+#board-area .ai-sync-strip,
+.pdp-ai-toolbar,
+.pdp-candidates {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+#board-area .ai-sync-strip { padding-inline: 0; }
+.pdp-ai-toolbar { padding-inline: 0; }
+.pdp-candidates summary { padding-inline: 0; }
+.pdp-candidates > p { padding-inline: 0; }
+.copy-composer {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.copy-card {
+  padding: 12px 0;
+  border: 0;
+  border-bottom: 1px solid var(--b2);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.copy-card-actions { border-top: 0; padding-top: 0; }
+.copy-empty { border: 0; padding: 24px 0; }
