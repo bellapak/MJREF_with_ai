@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>레퍼런스 탐색기</title>
-<link rel="stylesheet" href="./styles.css?v=20261130-compact-search">
+<link rel="stylesheet" href="./styles.css?v=20261130-quiet-ui">
 <!-- Google Fonts -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -83,9 +83,9 @@
 <div id="main">
   <!-- SIDEBAR -->
   <div id="sidebar">
-    <div class="navigator-head"><span class="navigator-kicker">EXPLORE LIBRARY</span><strong>필터 탐색기</strong><span>조건을 조합해 원하는 레퍼런스를 찾으세요.</span></div>
+    <div class="navigator-head"><span class="navigator-kicker">EXPLORE LIBRARY</span><strong>필터 탐색기</strong></div>
     <section class="area-nav" aria-label="콘텐츠 분석 분야">
-      <div class="area-nav-heading"><span>LEVEL 01 · CONTENT MAP</span><strong>콘텐츠 분석 분야</strong><p>광고뿐 아니라 인플루언서, SNS, 공연 등 여러 영역을 함께 탐색합니다.</p></div>
+      <div class="area-nav-heading"><strong>분석 분야</strong></div>
       <div id="area-selector" class="area-selector"></div>
       <div id="area-count-audit" class="area-count-audit" role="status" aria-live="polite" aria-label="저장된 레퍼런스와 분석 분야 집계"></div>
       <p id="area-selector-description" class="area-selector-description">공통 태그로 전체 탐색</p>
@@ -136,9 +136,9 @@
       </div>
     </div>
     <hr class="sb-divider">
-    <div class="navigator-group-heading"><span>LEVEL 02 · 상세 분석 태그</span><button type="button" onclick="expandAllFacetTrees(true)">모두 펼치기</button><button type="button" onclick="expandAllFacetTrees(false)">접기</button></div>
+    <div class="navigator-group-heading"><span>상세 분석 태그</span><button type="button" onclick="expandAllFacetTrees(true)">모두 펼치기</button><button type="button" onclick="expandAllFacetTrees(false)">접기</button></div>
     <select id="classification-filter" class="facet-status" onchange="classificationFilter=this.value;renderBoard()"><option value="all">분류 전체</option><option value="classified">분류 완료</option><option value="unclassified">미분류</option></select>
-    <div class="facet-tip">동일 항목 안 OR · 서로 다른 기준은 AND · 영역은 복수 선택 가능</div>
+    <div class="facet-tip">같은 항목은 OR · 다른 항목은 AND</div>
     <div class="facet-tree-header"><span>COMMON</span><strong>모든 콘텐츠 공통</strong><small>6개 분류</small></div>
     <div id="common-facet-filters" class="facet-filter-tree"></div>
     <div id="specialty-filter-section" class="facet-specialty-section" hidden>
@@ -158,7 +158,7 @@
   <!-- BOARD AREA -->
   <div id="board-area">
     <section class="search-hero" aria-label="레퍼런스 통합 검색">
-      <div class="search-hero-top"><div><div class="search-eyebrow">YOUR CREATIVE INDEX</div><h1>어떤 레퍼런스를 찾으세요?</h1><p>광고 · 인플루언서 · SNS · 브랜드 · 공연을 하나의 콘텐츠 아카이브에서 분석</p></div><button type="button" class="mobile-filter-trigger" onclick="toggleMobileSidebar()">☷ 필터 탐색</button></div>
+      <div class="search-hero-top"><div><h1>레퍼런스 검색</h1></div><button type="button" class="mobile-filter-trigger" onclick="toggleMobileSidebar()">☷ 필터 탐색</button></div>
       <div class="reference-search-row">
         <div id="search-wrap" class="search-hero-input"><span class="hero-search-symbol">⌕</span><input id="search-input" type="search" placeholder="예: 인플루언서 실사용 리뷰, 공연 굿즈, 브랜드 세계관…" aria-label="레퍼런스 검색" oninput="debouncedRenderBoard()"><kbd>/</kbd></div>
         <div id="ref-bulk-toolbar" class="ref-bulk-toolbar" role="group" aria-label="검색 결과 선택 및 이동" hidden></div>
@@ -169,7 +169,7 @@
     <section class="ai-sync-strip" aria-label="AI 자동 분류 결과">
       <div class="ai-sync-summary"><span class="ai-sync-dot"></span><div><strong>AI 분류 현황</strong><span id="ai-classification-stats">레퍼런스 상태 확인 중…</span></div></div>
       <div class="ai-sync-actions"><button type="button" class="ai-sync-subtle" onclick="openAiScriptConsole()">Apps Script 열기 <span aria-hidden="true">↗</span></button><button type="button" class="ai-sync-settings" onclick="setAiScriptProjectUrl()" title="Apps Script 프로젝트 주소 설정">연결 설정</button><button type="button" class="ai-sync-primary" id="ai-sync-button" onclick="syncAiClassificationResults()">↻ AI 분류 결과 반영</button></div>
-      <p id="ai-sync-message" class="ai-sync-message" role="status">Apps Script의 classifyNextBatch를 실행한 다음, 결과 반영을 눌러 최신 Drive 태그를 가져오세요.</p>
+      <p id="ai-sync-message" class="ai-sync-message" role="status">classifyNextBatch 실행 후 결과를 반영하세요.</p>
     </section>
     <!-- BOARD TAB -->
     <div id="board-wrap">
@@ -220,18 +220,17 @@
   <aside id="pdp-filter-sidebar" aria-label="상세페이지 분류 필터">
     <div class="pdp-filter-kicker">PRODUCT DETAIL LIBRARY</div>
     <h2>상세페이지 탐색기</h2>
-    <p class="pdp-sidebar-description">제품 카테고리, 실제 소구 포인트, 구성 단계별로 탐색합니다.</p>
     <label for="pdp-category-filter">제품 카테고리</label><select id="pdp-category-filter" onchange="renderDetailPages()"><option value="">전체</option></select>
     <label for="pdp-appeal-filter">소구 포인트</label><select id="pdp-appeal-filter" onchange="renderDetailPages()"><option value="">전체</option></select>
     <label for="pdp-section-filter">페이지 구성 단계</label><select id="pdp-section-filter" onchange="renderDetailPages()"><option value="">전체</option></select>
     <label for="pdp-media-filter">파일 유형</label><select id="pdp-media-filter" onchange="renderDetailPages()"><option value="">전체 (이미지·영상 포함)</option><option value="image">이미지</option><option value="video">영상</option><option value="carousel">캐러셀</option><option value="link">링크</option></select>
     <label for="pdp-classification-filter">분류 상태</label><select id="pdp-classification-filter" onchange="renderDetailPages()"><option value="">전체</option><option value="classified">분류 완료</option><option value="unclassified">미분류</option></select>
     <button class="pdp-reset-btn" type="button" onclick="resetPdpFilters()">필터 초기화</button>
-    <p class="pdp-sidebar-tip">소구 포인트를 실제로 확인하지 않았다면 미분류로 남겨둘 수 있습니다.</p>
+    <p class="pdp-sidebar-tip">확인 전에는 미분류로 두세요.</p>
   </aside>
   <div class="pdp-content">
     <div class="pdp-content-header">
-      <div><div class="pdp-filter-kicker">CURATED DETAIL PAGES</div><h1 id="pdp-page-title">상세페이지 모음 <span id="pdp-total">0개</span></h1><p>수집한 상세페이지를 제품 카테고리와 소구 구조 중심으로 정리하세요.</p></div>
+      <div><h1 id="pdp-page-title">상세페이지 모음 <span id="pdp-total">0개</span></h1></div>
       <button type="button" class="tb-btn primary" onclick="openDetailPageAddModal()">+ 상세페이지 추가</button>
     </div>
     <section class="pdp-ai-toolbar" aria-label="상세페이지 AI 도구">
@@ -240,7 +239,7 @@
     </section>
     <p id="pdp-sync-feedback" class="pdp-sync-feedback" role="status" aria-live="polite" aria-atomic="true" hidden></p>
     <div class="pdp-search-row"><input type="search" id="pdp-search" placeholder="브랜드·제품·소구·카피 검색" aria-label="상세페이지 검색" oninput="renderDetailPages()"><span id="pdp-visible">0개 표시</span></div>
-    <details id="pdp-candidates" class="pdp-candidates" hidden><summary>분류 확인이 필요한 기존 자료 <span id="pdp-candidate-count">0</span></summary><p>‘랜딩/상세페이지’처럼 두 용도가 합쳐진 기존 카테고리는 자동으로 이동하지 않았습니다. 상세페이지만 선택해 주세요.</p><div id="pdp-candidate-list"></div></details>
+    <details id="pdp-candidates" class="pdp-candidates" hidden><summary>분류 확인이 필요한 기존 자료 <span id="pdp-candidate-count">0</span></summary><p>상세페이지만 선택해 옮기세요.</p><div id="pdp-candidate-list"></div></details>
     <div id="pdp-board-scroll"><div id="pdp-bulk-toolbar" class="ref-bulk-toolbar" hidden></div><div id="pdp-board" class="grid-view"></div></div>
   </div>
 </section>
@@ -372,7 +371,7 @@
         <div class="form-row"><label class="form-label" for="add-likes">좋아요 수</label><input class="detail-input" id="add-likes" type="text" inputmode="numeric" autocomplete="off" placeholder="예: 567"></div>
         <div class="form-row"><label class="form-label" for="add-comments">댓글 수</label><input class="detail-input" id="add-comments" type="text" inputmode="numeric" autocomplete="off" placeholder="예: 42"></div>
       </div>
-      <p class="social-metric-help">값이 없으면 비워두세요. 저장 뒤에도 상세 패널에서 수정할 수 있습니다.</p>
+      <p class="social-metric-help">값이 없으면 비워두세요.</p>
     </section>
     <div class="form-row"><label class="form-label">기타 메모</label><textarea id="add-notes" class="form-input soft" rows="3" placeholder="이 레퍼런스를 수집한 이유, 활용 아이디어 등 자유롭게 기록"></textarea></div>
     <div class="facet-editor" id="modal-facets"></div>
