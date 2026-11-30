@@ -2,7 +2,6 @@ const PDF_FOLDER_ID = '1enXAfdgI_PEjMKf1vwV8poeIbAHkDEEB';
 const PDF_API = 'https://www.googleapis.com/drive/v3/files';
 const pdfDate = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeZone: 'Asia/Seoul' });
 let pdfFiles = [];
-let pdfView = 'blocks';
 let pdfLoading = false;
 let pdfUploading = false;
 
@@ -24,36 +23,24 @@ function renderPdfLibrary() {
   );
   const results = $('pdf-results');
   results.replaceChildren();
-  $('pdf-blocks').setAttribute('aria-pressed', String(pdfView === 'blocks'));
-  $('pdf-table').setAttribute('aria-pressed', String(pdfView === 'table'));
   if (!filtered.length) {
     if (pdfFiles.length) results.append(pdfNode('p', '검색 결과가 없습니다.', 'pdf-empty'));
     return;
   }
 
-  const tableView = pdfView === 'table';
-  const container = pdfNode(tableView ? 'table' : 'div', '', tableView ? 'pdf-table' : 'pdf-blocks');
-  const rows = tableView ? container.createTBody() : container;
-  if (tableView) {
-    const heading = container.createTHead().insertRow();
-    for (const label of ['PDF 제목', '간단 설명', '업로드일']) {
-      const cell = pdfNode('th', label);
-      cell.scope = 'col';
-      heading.append(cell);
-    }
-  }
+  const container = pdfNode('div', '', 'pdf-blocks');
   for (const file of filtered) {
-    const row = pdfNode(tableView ? 'tr' : 'article');
+    const row = pdfNode('article');
     const link = pdfNode('a', pdfFileTitle(file), 'pdf-file-link');
     link.href = 'https://drive.google.com/file/d/' + encodeURIComponent(file.id) + '/view';
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
-    const description = pdfNode(tableView ? 'td' : 'p', file.description || '—', 'pdf-summary');
-    const date = pdfNode(tableView ? 'td' : 'p', file.createdTime ? pdfDate.format(new Date(file.createdTime)) : '—', 'pdf-date');
-    const title = pdfNode(tableView ? 'td' : 'h2');
+    const description = pdfNode('p', file.description || '', 'pdf-summary');
+    const date = pdfNode('p', file.createdTime ? pdfDate.format(new Date(file.createdTime)) : '', 'pdf-date');
+    const title = pdfNode('h2');
     title.append(link);
     row.append(title, description, date);
-    rows.append(row);
+    container.append(row);
   }
   results.append(container);
 }
@@ -154,8 +141,6 @@ async function submitPdfUpload(event) {
 
 $('pdf-search').oninput = renderPdfLibrary;
 $('pdf-refresh').onclick = () => loadPdfLibrary({ authorize: true });
-$('pdf-blocks').onclick = () => { pdfView = 'blocks'; renderPdfLibrary(); };
-$('pdf-table').onclick = () => { pdfView = 'table'; renderPdfLibrary(); };
 $('pdf-add').onclick = () => {
   if (pdfLoading) return;
   $('pdf-upload-form').reset();

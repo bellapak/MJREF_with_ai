@@ -12,7 +12,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
 <!-- Google Identity Services (OAuth2 implicit grant) -->
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<link rel="stylesheet" href="./pdf-library.css?v=1">
+<link rel="stylesheet" href="./pdf-library.css?v=2">
 </head>
 <body>
 
@@ -230,10 +230,6 @@
     </header>
     <div class="pdf-tools">
       <input type="search" id="pdf-search" placeholder="제목·설명 검색" aria-label="PDF 검색">
-      <div class="pdf-actions" role="group" aria-label="PDF 보기 방식">
-        <button type="button" class="tb-btn" id="pdf-blocks" aria-pressed="true">블록 보기</button>
-        <button type="button" class="tb-btn" id="pdf-table" aria-pressed="false">표 보기</button>
-      </div>
     </div>
     <p id="pdf-status" role="status"></p>
     <div id="pdf-results"></div>
@@ -378,6 +374,6 @@
 
 
 <script src="./app.js?v=20261130-pdf-library"></script>
-<script src="./pdf-library.js?v=1"></script>
+<script src="./pdf-library.js?v=2"></script>
 </body>
 </html>
