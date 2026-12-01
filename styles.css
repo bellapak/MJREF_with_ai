@@ -1649,7 +1649,7 @@ body{font-size:13px;}
 /* Use type, spacing and row alignment to group archive content. */
 .area-selector {
   grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
+  gap: 4px;
 }
 .area-selector :is(.area-nav-all, .area-nav-item) {
   grid-column: auto;
@@ -1662,6 +1662,10 @@ body{font-size:13px;}
   border-radius: 5px;
   background: transparent;
   box-shadow: none;
+}
+.area-selector .area-nav-item {
+  min-height: 32px;
+  align-items: center;
 }
 .area-selector .area-nav-code { display: none; }
 .area-selector :is(.area-nav-all, .area-nav-item):hover { background: var(--s3); }
