@@ -37,7 +37,14 @@
 .pdf-table th, .pdf-table td { padding: 10px 12px; border-bottom: 1px solid var(--b2); text-align: left; vertical-align: top; }
 .pdf-table th { color: var(--t2); background: var(--s2); }
 .pdf-table th:first-child { width: 36%; }
-.pdf-file-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 7px; }
+.pdf-file-heading {
+  display: grid;
+  grid-template-columns: min(88px, 36%) minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: baseline;
+}
+.pdf-file-heading > .pdf-tag-badge { grid-column: 1; justify-self: start; }
+.pdf-file-heading > .pdf-file-link { grid-column: 2; grid-row: 1; }
 .pdf-tag-badge {
   max-width: 100%;
   padding: 2px 6px;
