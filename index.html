@@ -12,7 +12,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
 <!-- Google Identity Services (OAuth2 implicit grant) -->
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<link rel="stylesheet" href="./pdf-library.css?v=4">
+<link rel="stylesheet" href="./pdf-library.css?v=5">
 <style>
   .reference-search-row #search-wrap.search-hero-input input { padding-inline-end: 78px; }
   #search-wrap kbd { white-space: nowrap; }
@@ -291,7 +291,8 @@
       </div>
     </header>
     <div class="pdf-tools">
-      <input type="search" id="pdf-search" placeholder="제목·설명 검색" aria-label="PDF 검색">
+      <input type="search" id="pdf-search" placeholder="제목·태그·설명 검색" aria-label="PDF 검색">
+      <select id="pdf-tag-filter" aria-label="PDF 태그 필터"><option value="">전체 태그</option></select>
     </div>
     <p id="pdf-status" role="status"></p>
     <div id="pdf-results"></div>
@@ -304,6 +305,8 @@
         <button type="button" class="tb-btn" id="pdf-paste">붙여넣기</button>
         <span id="pdf-selected-file" role="status"></span>
       </div>
+      <label>태그<select id="pdf-tag"></select></label>
+      <label id="pdf-new-tag-field" hidden>새 태그 이름<input id="pdf-new-tag" type="text" maxlength="100" disabled></label>
       <label>제목<input id="pdf-name" type="text" required maxlength="255"></label>
       <label>간단 설명 <span>(선택)</span><textarea id="pdf-description" rows="3" maxlength="1000"></textarea></label>
       <p id="pdf-upload-status" role="status"></p>
@@ -439,7 +442,7 @@
   aria-hidden="true"></div>
 
 
-<script src="./app.js?v=20261130-interactions"></script>
-<script src="./pdf-library.js?v=4"></script>
+<script src="./app.js?v=20261201-pdf-tags"></script>
+<script src="./pdf-library.js?v=5"></script>
 </body>
 </html>

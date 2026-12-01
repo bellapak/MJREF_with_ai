@@ -1185,14 +1185,16 @@ async function getResumableUploadProgress(sessionUrl, size){
   throw new Error(`업로드 세션 확인 실패 (${res.status}): ${detail.slice(0,200)}`);
 }
 
-async function uploadBlobToDrive(blob,name,mimeType,parentId=null,description=''){
+async function uploadBlobToDrive(blob,name,mimeType,parentId=null,description='',appProperties=null){
   if(!(blob instanceof Blob)) throw new Error(`${name}: 업로드할 원본 파일을 찾을 수 없습니다.`);
   const folderId=parentId || await ensureAssetFolder();
   const type=mimeType||blob.type||'application/octet-stream';
   const metadata={name,parents:[folderId],mimeType:type};
   if(description)metadata.description=description;
+  if(appProperties)metadata.appProperties=appProperties;
+  const fields='id,name,mimeType,thumbnailLink,description,createdTime'+(appProperties?',appProperties':'');
 
-  const begin=await driveFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,name,mimeType,thumbnailLink,description,createdTime',{
+  const begin=await driveFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields='+fields,{
     method:'POST',
     headers:{'Content-Type':'application/json; charset=UTF-8','X-Upload-Content-Type':type,'X-Upload-Content-Length':String(blob.size)},
     body:JSON.stringify(metadata)

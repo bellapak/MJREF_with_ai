@@ -18,7 +18,8 @@
 .pdf-head, .pdf-tools { justify-content: space-between; margin-bottom: 12px; }
 .pdf-head h1 { font-size: 24px; }
 .pdf-actions a { text-decoration: none; }
-#pdf-search, #pdf-upload-form input, #pdf-upload-form textarea {
+#pdf-search, #pdf-tag-filter, #pdf-upload-form input,
+#pdf-upload-form textarea, #pdf-upload-form select {
   min-width: 0;
   border: 1px solid var(--b2);
   border-radius: 8px;
@@ -28,12 +29,25 @@
   font: inherit;
 }
 #pdf-search { flex: 1; max-width: 360px; }
+.pdf-tools { justify-content: flex-start; }
+#pdf-tag-filter { max-width: min(100%, 240px); }
 #pdf-status, #pdf-upload-status, .pdf-empty { color: var(--t2); font-size: 12px; margin: 10px 0; }
 #pdf-results { overflow: auto; }
 .pdf-table { width: 100%; min-width: 430px; border-collapse: collapse; font-size: 13px; }
 .pdf-table th, .pdf-table td { padding: 10px 12px; border-bottom: 1px solid var(--b2); text-align: left; vertical-align: top; }
 .pdf-table th { color: var(--t2); background: var(--s2); }
 .pdf-table th:first-child { width: 36%; }
+.pdf-file-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 7px; }
+.pdf-tag-badge {
+  max-width: 100%;
+  padding: 2px 6px;
+  border: 1px solid var(--b2);
+  border-radius: 4px;
+  color: var(--accent);
+  font-size: 11px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
 .pdf-file-link { color: var(--t1); font-weight: 650; overflow-wrap: anywhere; text-decoration: none; }
 .pdf-file-link:hover { color: var(--accent); text-decoration: underline; }
 .pdf-summary { color: var(--t2); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -54,6 +68,7 @@
 #pdf-upload-form { gap: 12px; }
 #pdf-upload-form h2 { font-size: 18px; }
 #pdf-upload-form label { font-size: 13px; }
+#pdf-new-tag-field[hidden] { display: none; }
 #pdf-upload-form label span { display: inline; color: var(--t2); }
 #pdf-upload-form .pdf-actions { justify-content: flex-end; }
 .pdf-date-actions { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
