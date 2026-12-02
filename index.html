@@ -255,15 +255,13 @@
 <!-- DETAIL PAGE LIBRARY: existing media records, separate product/appeal taxonomy -->
 <section id="detail-page" hidden aria-labelledby="pdp-page-title">
   <aside id="pdp-filter-sidebar" aria-label="상세페이지 분류 필터">
-    <div class="pdp-filter-kicker">PRODUCT DETAIL LIBRARY</div>
-    <h2>상세페이지 탐색기</h2>
+    <h2>상세페이지 분류</h2>
     <label for="pdp-category-filter">제품 카테고리</label><select id="pdp-category-filter" onchange="renderDetailPages()"><option value="">전체</option></select>
     <label for="pdp-appeal-filter">소구 포인트</label><select id="pdp-appeal-filter" onchange="renderDetailPages()"><option value="">전체</option></select>
     <label for="pdp-section-filter">페이지 구성 단계</label><select id="pdp-section-filter" onchange="renderDetailPages()"><option value="">전체</option></select>
     <label for="pdp-media-filter">파일 유형</label><select id="pdp-media-filter" onchange="renderDetailPages()"><option value="">전체 (이미지·영상 포함)</option><option value="image">이미지</option><option value="video">영상</option><option value="carousel">캐러셀</option><option value="link">링크</option></select>
     <label for="pdp-classification-filter">분류 상태</label><select id="pdp-classification-filter" onchange="renderDetailPages()"><option value="">전체</option><option value="classified">분류 완료</option><option value="unclassified">미분류</option></select>
     <button class="pdp-reset-btn" type="button" onclick="resetPdpFilters()">필터 초기화</button>
-    <p class="pdp-sidebar-tip">확인 전에는 미분류로 두세요.</p>
   </aside>
   <div class="pdp-content">
     <div class="pdp-content-header">
@@ -404,7 +402,7 @@
       <div id="carousel-preview-list" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;max-height:200px;overflow-y:auto;"></div>
       <div id="carousel-count-label" style="font-size:11px;color:var(--t3);margin-top:4px;"></div>
     </div>
-    <section class="social-metric-editor" aria-label="콘텐츠 공개 성과 기록">
+    <section id="add-social-metrics" class="social-metric-editor" aria-label="콘텐츠 공개 성과 기록">
       <div class="social-metric-editor-heading">콘텐츠 반응 지표 <small>선택 입력</small></div>
       <div class="social-metric-input-grid">
         <div class="form-row"><label class="form-label" for="add-views">조회수</label><input class="detail-input" id="add-views" type="text" inputmode="numeric" autocomplete="off" placeholder="예: 12,345"></div>
@@ -415,6 +413,7 @@
     </section>
     <div class="form-row"><label class="form-label">기타 메모</label><textarea id="add-notes" class="form-input soft" rows="3" placeholder="이 레퍼런스를 수집한 이유, 활용 아이디어 등 자유롭게 기록"></textarea></div>
     <div class="facet-editor" id="modal-facets"></div>
+    <div id="modal-pdp-fields" hidden></div>
     <div class="modal-actions">
       <button class="btn-cancel" onclick="closeModal('add-modal')">취소</button>
       <button class="btn-primary" onclick="saveFromModal()">저장</button>
@@ -442,7 +441,7 @@
   aria-hidden="true"></div>
 
 
-<script src="./app.js?v=20261201-pdf-tags"></script>
+<script src="./app.js?v=20261202-pdp-classification"></script>
 <script src="./pdf-library.js?v=5"></script>
 </body>
 </html>

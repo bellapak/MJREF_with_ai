@@ -2314,10 +2314,11 @@ function cardNode(it,index=0){
   if(media) { card.appendChild(media); }
 
   const info=document.createElement('div'); info.className='card-info';
-  const tags=collectionPage==='detailPages' && isDetailPageItem(it)
+  const isPdp=isDetailPageItem(it);
+  const tags=isPdp
     ? [it.detailPage?.productCategory,...(it.detailPage?.appeals||[]).slice(0,4)].filter(Boolean).map(v=>`<span class="card-cat-tag">${esc(v)}</span>`).join('')
     : PRIMARY_FACET_KEYS.flatMap(k=>(it.facets?.[k]||[]).slice(0,2).map(v=>`<span class="card-cat-tag">${esc(v)}</span>`)).slice(0,5).join('');
-  info.innerHTML=`<div class="card-title-wrap"><div class="card-title">${esc(it.title)}</div><button class="card-title-edit-btn" title="제목 수정">✎</button></div><div class="card-cats">${tags}</div>${socialMetricCardHTML(it)}<div class="card-date">${new Date(it.ts).toLocaleDateString('ko-KR')}</div>`;
+  info.innerHTML=`<div class="card-title-wrap"><div class="card-title">${esc(it.title)}</div><button class="card-title-edit-btn" title="제목 수정">✎</button></div><div class="card-cats">${tags}</div>${isPdp?'':socialMetricCardHTML(it)}<div class="card-date">${new Date(it.ts).toLocaleDateString('ko-KR')}</div>`;
   const titleEl=info.querySelector('.card-title');
   const editBtn=info.querySelector('.card-title-edit-btn');
   editBtn.onclick=(e)=>{ e.stopPropagation(); startInlineTitleEdit(it.id,titleEl); };
@@ -2635,7 +2636,25 @@ function buildGroupedDetailCategoryPickerHtml(selectedIds=[]){
 
 // ─── Modal & File Handling ───
 function renderModalCats(){ const el=$('modal-cat-options'); if(!el)return; el.innerHTML=categories.map(c=>`<span class="mcat-chip ${modalSelectedCats.includes(c.id)?'selected':''}" data-id="${c.id}" style="${modalSelectedCats.includes(c.id)?`background:${c.color};`:''}">${esc(c.name)}</span>`).join('')||'<span style="font-size:11px;color:var(--t3)">카테고리 없음</span>'; el.querySelectorAll('.mcat-chip').forEach(ch=>ch.onclick=()=>{const id=ch.dataset.id; modalSelectedCats=modalSelectedCats.includes(id)?modalSelectedCats.filter(x=>x!==id):[...modalSelectedCats,id]; renderModalCats();}); }
-function openAddModal(){ modalAddCollection=collectionPage==='detailPages'?'detailPages':'references'; if($('add-modal-title'))$('add-modal-title').textContent=modalAddCollection==='detailPages'?'상세페이지 추가':'레퍼런스 추가'; pendingFile=null; pendingCarouselFiles=[]; modalSelectedCats=[]; if($('modal-file-name')) $('modal-file-name').textContent=''; if($('add-title')) $('add-title').value=''; ['add-url','add-brand','add-source-url','add-notes','add-views','add-likes','add-comments'].forEach(id=>{if($(id))$(id).value='';}); renderModalCats();if($('modal-facets'))$('modal-facets').innerHTML=facetFieldsHTML('add',{}); switchModalTab('single'); $('add-modal')?.classList.add('open'); }
+function openAddModal(){
+  modalAddCollection=collectionPage==='detailPages'?'detailPages':'references';
+  const isPdp=modalAddCollection==='detailPages';
+  $('add-modal-title').textContent=isPdp?'상세페이지 추가':'레퍼런스 추가';
+  pendingFile=null; pendingCarouselFiles=[]; modalSelectedCats=[];
+  $('modal-file-name').textContent='';
+  ['add-title','add-url','add-brand','add-source-url','add-notes','add-views','add-likes','add-comments'].forEach(id=>{$(id).value='';});
+  $('add-title').placeholder=isPdp?'상세페이지 제목':'레퍼런스 제목';
+  $('add-platform').closest('.form-row').hidden=isPdp;
+  $('add-source-type').closest('.form-row').hidden=isPdp;
+  $('add-social-metrics').hidden=isPdp;
+  $('modal-facets').hidden=isPdp;
+  $('modal-facets').innerHTML=isPdp?'':facetFieldsHTML('add',{});
+  $('modal-pdp-fields').hidden=!isPdp;
+  $('modal-pdp-fields').innerHTML=isPdp?detailPageClassificationHTML({},'add-pdp'):'';
+  renderModalCats();
+  switchModalTab('single');
+  $('add-modal').classList.add('open');
+}
 function closeModal(id){ $(id)?.classList.remove('open'); }
 function switchModalTab(mode){ modalMode=mode; $('modal-single-section').style.display=mode==='single'?'block':'none'; $('modal-carousel-section').style.display=mode==='carousel'?'block':'none'; $('modal-tab-single').style.background=mode==='single'?'var(--accent)':'none'; $('modal-tab-single').style.color=mode==='single'?'#fff':'var(--t2)'; $('modal-tab-carousel').style.background=mode==='carousel'?'var(--accent)':'none'; $('modal-tab-carousel').style.color=mode==='carousel'?'#fff':'var(--t2)'; }
 
@@ -2646,13 +2665,15 @@ function fileToItem(file, extra={}){
   const localBlobKey=extra.localBlobKey||`item:${id}`;
   const item={
     id, title: extra.title||file.name||'붙여넣기 이미지', type: isVideo?'video':'image', src: previewSrc, previewSrc,
+    collectionKind:extra.collectionKind||'',
+    detailPage:extra.detailPage?normalizeDetailPage(extra.detailPage):null,
     driveFileId:'', mimeType:file.type||'image/png', fileName:file.name||`paste_${Date.now()}.png`, localBlobKey,
     catIds:Array.isArray(extra.catIds)?extra.catIds:[], facets:{...cleanFacets(extra.facets),hex:extra.facets?.hex||''}, platform:extra.platform||'', brand:extra.brand||'', sourceType:extra.sourceType||'paste', sourceUrl:extra.sourceUrl||'',
     caption:extra.caption||'', hook:extra.hook||'', cta:extra.cta||'', imageCopy:extra.imageCopy||'', visualNotes:extra.visualNotes||'', contentNotes:extra.contentNotes||'', notes:extra.notes||'',
     carousel:Array.isArray(extra.carousel)?extra.carousel:[], ts:extra.ts||Date.now(), _file:file,
     socialMetrics:normalizeSocialMetrics(extra.socialMetrics)
   };
-  inheritTitleFacets(item);
+  if(!isDetailPageItem(item))inheritTitleFacets(item);
   saveLocalBlob(localBlobKey,file,{fileName:item.fileName,mimeType:item.mimeType}).catch(console.warn);
   return item;
 }
@@ -2661,9 +2682,17 @@ function handleModalFile(e){ pendingFile=e.target.files?.[0]||null; $('modal-fil
 function handleCarouselFiles(e){ pendingCarouselFiles=[...(e.target.files||[])]; const list=$('carousel-preview-list'); list.innerHTML=''; pendingCarouselFiles.forEach(f=>{const img=document.createElement('img'); img.src=URL.createObjectURL(f); img.style.cssText='width:64px;height:64px;object-fit:cover;border-radius:8px'; list.appendChild(img);}); $('carousel-count-label').textContent=`${pendingCarouselFiles.length}개 선택됨`; }
 
 async function saveFromModal(){
+  const isPdp=modalAddCollection==='detailPages';
   let socialMetrics;
-  try{socialMetrics=collectSocialMetricInputs('add');}catch(error){showToast(error.message,'error');return;}
-  const base={socialMetrics,collectionKind:modalAddCollection==='detailPages'?'detailPage':'',detailPage:modalAddCollection==='detailPages'?normalizeDetailPage({}):null,title:$('add-title').value.trim()||'제목없음',catIds:[...modalSelectedCats],platform:$('add-platform').value,brand:$('add-brand').value,sourceType:$('add-source-type').value,sourceUrl:$('add-source-url').value,notes:$('add-notes').value,facets:readFacetFields('add'),ts:Date.now()};
+  try{socialMetrics=isPdp?normalizeSocialMetrics():collectSocialMetricInputs('add');}catch(error){showToast(error.message,'error');return;}
+  const base={
+    socialMetrics,collectionKind:isPdp?'detailPage':'',
+    detailPage:isPdp?normalizeDetailPage(readDetailPageClassification('add-pdp')):null,
+    title:$('add-title').value.trim()||'제목없음',catIds:[...modalSelectedCats],
+    platform:isPdp?'':$('add-platform').value,brand:$('add-brand').value,
+    sourceType:isPdp?'manual':$('add-source-type').value,sourceUrl:$('add-source-url').value,
+    notes:$('add-notes').value,facets:isPdp?{}:readFacetFields('add'),ts:Date.now()
+  };
   const url=$('add-url').value.trim();
   if(modalMode==='carousel'){
     if(!pendingCarouselFiles.length){showToast('캐러셀 이미지를 선택해주세요','error');return;}
@@ -2679,7 +2708,7 @@ async function saveFromModal(){
   else { showToast('파일 또는 URL을 입력해주세요','error'); return; }
   const created=items[items.length-1];
   const previousFacets=new Map(items.slice(0,-1).map(item=>[item.id,item.facets]));
-  if(created){inheritTitleFacets(created);if(!isEmptyClassification(created.facets))synchronizeTitleFacets(created);}
+  if(created&&!isDetailPageItem(created)){inheritTitleFacets(created);if(!isEmptyClassification(created.facets))synchronizeTitleFacets(created);}
   if(!(await saveData())){
     // 저장 실패 시 추가 항목을 원상복구하고 입력 폼을 유지합니다.
     items=items.filter(item=>item!==created);
@@ -2758,13 +2787,13 @@ function dzClick(e){ if(e.target.id!=='paste-btn' && e.target.id!=='paste-upload
 function onDzPaste(e){ handlePaste(e.clipboardData); }
 
 // ─── Paste Logic ───
-async function addPastedFiles(files){
+async function addPastedFiles(files,collectionKind){
   const arr=[...files].filter(f=>/^image\//.test(f.type||'') || /^video\//.test(f.type||''));
   if(!arr.length) return 0;
   arr.forEach((f,i)=>{
     const safeName=f.name&&f.name!=='image.png'?f.name:`paste_${Date.now()}_${i}.${((f.type||'image/png').split('/')[1]||'png').replace('jpeg','jpg')}`;
     const file=f.name?f:new File([f],safeName,{type:f.type||'image/png'});
-    items.unshift(fileToItem(file,{title:safeName,sourceType:'paste'}));
+    items.unshift(fileToItem(file,{title:safeName,sourceType:'paste',collectionKind}));
   });
   if(!(await saveData()))return 0;
   renderAll();
@@ -2773,17 +2802,18 @@ async function addPastedFiles(files){
 
 function handlePaste(cd){
   if(!cd) return;
+  const collectionKind=collectionPage==='detailPages'?'detailPage':'';
   let added=0;
   const files=[...(cd.files||[])].filter(f=>/^image\//.test(f.type||'') || /^video\//.test(f.type||''));
-  if(files.length){ addPastedFiles(files).then(n=>{ if(n){showQuickAddResult(n);showToast(`${n}개 붙여넣기 완료`,'success');} }); return; }
+  if(files.length){ addPastedFiles(files,collectionKind).then(n=>{ if(n){showQuickAddResult(n);showToast(`${n}개 붙여넣기 완료`,'success');} }); return; }
   
   const stringJobs=[];
   for(const item of cd.items||[]){
     if(item.kind==='file'){
       const f=item.getAsFile();
-      if(f && (/^image\//.test(f.type||'') || /^video\//.test(f.type||''))){ items.unshift(fileToItem(f,{sourceType:'paste'})); added++; }
+      if(f && (/^image\//.test(f.type||'') || /^video\//.test(f.type||''))){ items.unshift(fileToItem(f,{sourceType:'paste',collectionKind})); added++; }
     }else if(item.kind==='string' && item.type==='text/plain'){
-      stringJobs.push(new Promise(resolve=>item.getAsString(s=>{ const url=(s||'').trim(); if(/^https?:\/\//.test(url)){ items.unshift(normalizeItem({id:uid(),title:url.split('/').pop()||'URL 레퍼런스',src:url,type:guessType(url),sourceType:'paste_url',ts:Date.now()})); added++; } resolve(); })));
+      stringJobs.push(new Promise(resolve=>item.getAsString(s=>{ const url=(s||'').trim(); if(/^https?:\/\//.test(url)){ items.unshift(normalizeItem({id:uid(),title:url.split('/').pop()||'URL 레퍼런스',src:url,type:guessType(url),sourceType:'paste_url',collectionKind,ts:Date.now()})); added++; } resolve(); })));
     }
   }
   Promise.all(stringJobs).then(async()=>{ if(added&&await saveData()){ renderAll(); showQuickAddResult(added); showToast(`${added}개 붙여넣기 완료`,'success'); } });
@@ -2796,6 +2826,7 @@ async function tryClipboardPaste(e){
 
 async function readClipboardNow(e){
   e?.stopPropagation?.();
+  const collectionKind=collectionPage==='detailPages'?'detailPage':'';
   try{
     if(navigator.clipboard?.read){
       const entries=await navigator.clipboard.read();
@@ -2806,22 +2837,22 @@ async function readClipboardNow(e){
             const blob=await entry.getType(type);
             const ext=(type.split('/')[1]||'png').replace('jpeg','jpg');
             const file=new File([blob],`paste_${Date.now()}_${added}.${ext}`,{type});
-            items.unshift(fileToItem(file,{sourceType:'paste'})); added++;
+            items.unshift(fileToItem(file,{sourceType:'paste',collectionKind})); added++;
           }else if(type==='text/plain'){
             const text=await (await entry.getType(type)).text(); const url=text.trim();
-            if(/^https?:\/\//.test(url)){ items.unshift(normalizeItem({id:uid(),title:url.split('/').pop()||'URL 레퍼런스',src:url,type:guessType(url),sourceType:'paste_url',ts:Date.now()})); added++; }
+            if(/^https?:\/\//.test(url)){ items.unshift(normalizeItem({id:uid(),title:url.split('/').pop()||'URL 레퍼런스',src:url,type:guessType(url),sourceType:'paste_url',collectionKind,ts:Date.now()})); added++; }
           }
         }
       }
       if(added){ if(await saveData()){renderAll();showQuickAddResult(added);showToast(`${added}개 붙여넣기 완료`,'success');} return; }
     }
     const text=await navigator.clipboard.readText();
-    if(/^https?:\/\//.test(text.trim())){ if(await addUrlItem(text.trim())){showQuickAddResult(1);showToast('URL 붙여넣기 완료','success');} return; }
+    if(/^https?:\/\//.test(text.trim())){ if(await addUrlItem(text.trim(),collectionKind)){showQuickAddResult(1);showToast('URL 붙여넣기 완료','success');} return; }
     showToast('클립보드에서 이미지나 URL을 찾지 못했어요','error');
   }catch(err){ console.error(err); showToast('브라우저 권한상 Ctrl+V를 눌러 붙여넣어주세요','error'); }
 }
 
-async function addUrlItem(url){ items.push(normalizeItem({id:uid(),title:url.split('/').pop()||'URL 레퍼런스',src:url,type:guessType(url),ts:Date.now()})); const saved=await saveData(); if(saved)renderAll(); return saved; }
+async function addUrlItem(url,collectionKind=''){ items.push(normalizeItem({id:uid(),title:url.split('/').pop()||'URL 레퍼런스',src:url,type:guessType(url),collectionKind,ts:Date.now()})); const saved=await saveData(); if(saved)renderAll(); return saved; }
 
 function installReliablePasteListener(){
   if(window.__refboardPasteInstalled) return;
@@ -3019,7 +3050,7 @@ function renderDetail(){
   
   renderDetailCatOptions();
   const f=$('detail-fields'); if(!f) return;
-  if(collectionPage==='detailPages'&&isDetailPageItem(it)){
+  if(isDetailPageItem(it)){
     f.innerHTML=detailPageEditorHTML(it);
     mountCarouselDetailMedia(it);
     return;
@@ -3076,7 +3107,7 @@ async function saveDetailEdits(){
   it.brand=$('detail-edit-brand')?.value.trim()||'';
   if($('detail-facets-block'))it.facets=readFacetFields('detail',it.facets);
   if($('pdp-product-category')){it.detailPage=readDetailPageEditorFields(it.detailPage);it.detailPage.manualEditedAt=new Date().toISOString();}
-  synchronizeTitleFacets(it);
+  if(!isDetailPageItem(it))synchronizeTitleFacets(it);
   it.sourceUrl=$('detail-edit-link')?.value||'';
   if(it.type==='link' && it.sourceUrl) it.src=it.sourceUrl;
   if((it.type==='image'||it.type==='video') && !it.src && isDirectMediaUrl(it.sourceUrl)) it.src=it.sourceUrl;
@@ -3125,24 +3156,28 @@ function openDetailPagePreview(id){
 }
 function closeDetailPagePreview(){const modal=$('pdp-preview-modal');if(!modal)return;modal.hidden=true;$('pdp-preview-media')?.replaceChildren();}
 
+function detailPageClassificationHTML(p,prefix,appealOptions=PDP_APPEALS){
+  const presetCats=[...new Set([...PDP_PRODUCT_CATEGORIES,...detailPageItems().map(x=>x.detailPage?.productCategory).filter(Boolean)])];
+  const sectionOptions=[...new Set([...PDP_SECTIONS,...(p.sections||[])])];
+  const checkTags=(name,values,chosen=[])=>`<div id="${prefix}-${name}" class="pdp-tag-list">${values.map(v=>`<label class="pdp-check"><input type="checkbox" value="${esc(v)}" ${chosen.includes(v)?'checked':''}><span>${esc(v)}</span></label>`).join('')}</div>`;
+  return `
+    <div class="form-row"><label class="form-label" for="${prefix}-product-category">제품 카테고리</label><input id="${prefix}-product-category" class="detail-input" list="${prefix}-category-suggestions" value="${esc(p.productCategory||'')}" placeholder="예: 주방세제 · 직접 입력 가능"><datalist id="${prefix}-category-suggestions">${presetCats.map(v=>`<option value="${esc(v)}"></option>`).join('')}</datalist></div>
+    <div class="pdp-editor-group"><h3>소구 포인트 <small>복수 선택 · 구체적 판매 주장을 자동 생성하지 않습니다</small></h3>${checkTags('point-tags',appealOptions,p.appeals)}${prefix==='pdp'?`<div class="pdp-custom-row"><input class="detail-input" id="pdp-new-tag" placeholder="새 소구 분류 추가" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();event.stopPropagation();addCustomPdpTag()}"><button type="button" class="detail-btn" onclick="addCustomPdpTag()">추가</button></div>`:''}</div>
+    <div class="pdp-editor-group"><h3>상세페이지 구성 단계 <small>해당 페이지에서 확인한 구간만 선택</small></h3>${checkTags('sections',sectionOptions,p.sections)}</div>
+  `;
+}
 function detailPageEditorHTML(it){
   const p=normalizeDetailPage(it.detailPage);
-  const presetCats=[...new Set([...PDP_PRODUCT_CATEGORIES,...detailPageItems().map(x=>x.detailPage?.productCategory).filter(Boolean)])];
   const appealOptions=[...new Set([...PDP_APPEALS,...p.appeals,...p.appealEntries.map(e=>e.type).filter(Boolean)])];
-  const sectionOptions=[...new Set([...PDP_SECTIONS,...p.sections])];
-  const checkTags=(name,values,chosen)=>`<div id="pdp-${name}" class="pdp-tag-list">${values.map(v=>`<label class="pdp-check"><input type="checkbox" value="${esc(v)}" ${chosen.includes(v)?'checked':''}><span>${esc(v)}</span></label>`).join('')}</div>`;
   return `
     ${it.type==='carousel'?carouselThumbStrip(it):''}
     <div class="pdp-editor-heading"><strong>상세페이지 소구 분석</strong><span>제품 카테고리·소구 포인트·페이지 구성 요소를 정리하세요. 기존 자료와 미디어 원본은 그대로 유지됩니다.</span></div>
     <div class="form-row"><label class="form-label">제목</label><input id="detail-edit-title" class="detail-input" value="${esc(it.title||'')}"></div>
     <div class="form-row"><label class="form-label">브랜드</label><input id="detail-edit-brand" class="detail-input" value="${esc(it.brand||'')}"></div>
-    <div class="form-row"><label class="form-label">제품 카테고리</label><input id="pdp-product-category" class="detail-input" list="pdp-category-suggestions" value="${esc(p.productCategory)}" placeholder="예: 주방세제 · 직접 입력 가능"><datalist id="pdp-category-suggestions">${presetCats.map(v=>`<option value="${esc(v)}"></option>`).join('')}</datalist></div>
-    <div class="pdp-editor-group"><h3>소구 포인트 <small>복수 선택 · 구체적 판매 주장을 자동 생성하지 않습니다</small></h3>${checkTags('point-tags',appealOptions,p.appeals)}<div class="pdp-custom-row"><input class="detail-input" id="pdp-new-tag" placeholder="새 소구 분류 추가" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();event.stopPropagation();addCustomPdpTag()}"><button type="button" class="detail-btn" onclick="addCustomPdpTag()">추가</button></div></div>
-    <div class="pdp-editor-group"><h3>상세페이지 구성 단계 <small>해당 페이지에서 확인한 구간만 선택</small></h3>${checkTags('sections',sectionOptions,p.sections)}</div>
+    ${detailPageClassificationHTML(p,'pdp',appealOptions)}
     <div class="form-row"><label class="form-label">메인 카피·후킹</label><textarea class="detail-input" id="pdp-hero-copy" rows="2" placeholder="상세페이지에 실제 쓰인 문구를 기록">${esc(p.heroCopy)}</textarea></div>
     <div class="pdp-editor-group"><div class="pdp-row-heading"><h3>소구 포인트별 메모 <small>하나의 페이지에서 여러 포인트를 나눠 기록</small></h3><button type="button" class="detail-btn" onclick="addDetailAppealEntry()">+ 항목 추가</button></div><div id="pdp-appeal-entries">${p.appealEntries.map(entry=>detailAppealEntryHTML(entry,appealOptions)).join('')}</div><p class="pdp-help">카피와 근거는 실제 상세페이지에서 확인한 내용만 적어주세요. 근거가 확인되지 않으면 비워둘 수 있습니다.</p></div>
     <div class="form-row"><label class="form-label">상세페이지 전개·구성 메모</label><textarea class="detail-input" id="pdp-structure-note" rows="3" placeholder="첫 화면 → 제품 설명 → 근거 → 구매 유도 등 관찰한 흐름">${esc(p.structureNote)}</textarea></div>
-    <details class="pdp-legacy-panel"><summary>기존 레퍼런스 분석 태그·반응 지표 <small>원본 태그 보존 및 수정</small></summary><div id="detail-facets-block" class="facet-editor">${facetFieldsHTML('detail',it.facets)}</div>${socialMetricInputsHTML('detail',it.socialMetrics)}</details>
     <div class="form-row"><label class="form-label">원본 링크</label><input class="detail-input" id="detail-edit-link" value="${esc(it.sourceUrl||(it.type==='link'?it.src:'')||'')}" placeholder="https://"><button class="detail-btn" type="button" onclick="const u=$('detail-edit-link').value;if(/^https?:\/\//i.test(u))window.open(u,'_blank','noopener')">원본 열기</button></div>
     <div class="form-row"><label class="form-label">기타 메모</label><textarea class="detail-input" id="detail-edit-notes" rows="3">${esc(it.notes||'')}</textarea></div>
     <p class="detail-helper">입력칸 Enter 저장 · 메모 Enter 줄바꿈 / Ctrl·⌘ + Enter 저장 · Drive 반영은 상단에서 별도 실행</p>
@@ -3174,18 +3209,23 @@ function addCustomPdpTag(){
   }
   input.value='';
 }
+function readDetailPageClassification(prefix){
+  const checked=name=>[...document.querySelectorAll(`#${prefix}-${name} input[type="checkbox"]:checked`)].map(el=>el.value);
+  return {productCategory:($(`${prefix}-product-category`)?.value||'').trim(),
+    appeals:checked('point-tags'),sections:checked('sections')};
+}
 function readDetailPageEditorFields(base){
   const p=normalizeDetailPage(base);
-  const checked=id=>[...document.querySelectorAll(`#${id} input[type="checkbox"]:checked`)].map(el=>el.value);
+  const classification=readDetailPageClassification('pdp');
   const entries=[...document.querySelectorAll('#pdp-appeal-entries .pdp-appeal-entry')].map(row=>({
     id:row.dataset.entryId||uid('pe'),
     type:row.querySelector('.pdp-entry-type')?.value||'',
     copy:row.querySelector('.pdp-entry-copy')?.value.trim()||'',
     evidence:row.querySelector('.pdp-entry-evidence')?.value.trim()||''
   })).filter(row=>row.type||row.copy||row.evidence);
-  return {...p,productCategory:($('pdp-product-category')?.value||'').trim(),
-    appeals:[...new Set([...checked('pdp-point-tags'),...entries.filter(e=>e.copy||e.evidence).map(e=>e.type).filter(Boolean)])],
-    sections:checked('pdp-sections'),heroCopy:$('pdp-hero-copy')?.value||'',
+  return {...p,...classification,
+    appeals:[...new Set([...classification.appeals,...entries.filter(e=>e.copy||e.evidence).map(e=>e.type).filter(Boolean)])],
+    heroCopy:$('pdp-hero-copy')?.value||'',
     structureNote:$('pdp-structure-note')?.value||'',appealEntries:entries};
 }
 function moveItemCollection(id,destination,options={}){
