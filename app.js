@@ -306,7 +306,15 @@ let groups=[];
 let categories=[];
 let items=[];
 let visualItems=[];
+let visualFolders=[];
+let visualFolderAssignments={};
+let visualActiveFolderId='all';
+let visualSelectedKeys=new Set();
 let visualSelectedId=null;
+let visualSelectedSource='visual';
+let visualRenderJob=0;
+let visualMediaObserver=null;
+let visualMediaLookup=new WeakMap();
 let visualDataFileId=null;
 let visualAssetFolderId=null;
 let copyNotes=[];
@@ -861,7 +869,16 @@ function loadLocal(){
     groups=Array.isArray(raw.groups)?raw.groups:[];
     categories=Array.isArray(raw.categories)?raw.categories:[];
     items=Array.isArray(raw.items)?raw.items.map(normalizeItem):[];
-    try{const v=JSON.parse(localStorage.getItem(VISUAL_LS_KEY)||'[]');visualItems=Array.isArray(v)?v.map(normalizeVisualItem):[];}catch(err){console.warn('비주얼 로컬 복원 오류:',err);visualItems=[];}
+    try{
+      const data=JSON.parse(localStorage.getItem(VISUAL_LS_KEY)||'[]');
+      const payload=Array.isArray(data)?{items:data}:data&&typeof data==='object'?data:{};
+      visualItems=Array.isArray(payload.items)?payload.items.map(normalizeVisualItem):[];
+      visualFolders=normalizeVisualFolders(payload.folders);
+      visualFolderAssignments=normalizeVisualAssignments(payload.assignments,visualFolders);
+    }catch(err){
+      console.warn('비주얼 보관함 로컬 복원 오류:',err);
+      visualItems=[];visualFolders=[];visualFolderAssignments={};
+    }
     copyNotes=normalizeCopyNotes(raw.copyNotes);
     state={groups,categories,items};
   }catch(e){ console.warn(e); }
@@ -884,7 +901,7 @@ function saveLocal(){
   const serialized=JSON.stringify(makePersistableState());
   localStorage.setItem(LS_KEY,serialized);
   if(localStorage.getItem(LS_KEY)!==serialized)throw new Error('브라우저에 저장된 값을 다시 확인하지 못했습니다.');
-  const visualSerialized=JSON.stringify(visualPersistableItems());
+  const visualSerialized=JSON.stringify(visualPersistableState());
   localStorage.setItem(VISUAL_LS_KEY,visualSerialized);
   if(localStorage.getItem(VISUAL_LS_KEY)!==visualSerialized)throw new Error('비주얼 보관함의 로컬 저장에 실패했습니다.');
   updateAutosave('saved');
@@ -1403,7 +1420,7 @@ async function saveToDrive(silent=false){
     }
     currentMedia='레퍼런스 목록(JSON)';
     await uploadDataFile();
-    if(visualItems.length||visualDataFileId){currentMedia='비주얼 보관함 목록(JSON)';await uploadVisualIndexToDrive();}
+    if(visualItems.length||visualFolders.length||Object.keys(visualFolderAssignments).length||visualDataFileId){currentMedia='비주얼 보관함 목록(JSON)';await uploadVisualIndexToDrive();}
     // 매체 및 JSON이 Drive에 안전하게 업로드된 다음에만 삭제 예약을 처리합니다.
     const pendingDeleteIds=[...getDeletedDriveIds()];
     if(pendingDeleteIds.length){
@@ -2165,6 +2182,186 @@ function visualPersistableItems(){
     return v;
   });
 }
+function normalizeVisualFolders(raw){
+  if(!Array.isArray(raw))return [];
+  const seen=new Set();
+  return raw.filter(f=>f&&typeof f==='object').map(f=>({
+    id:String(f.id||'').trim(),name:String(f.name||'').trim().slice(0,48),
+    createdAt:Number(f.createdAt)||Date.now()
+  })).filter(f=>{
+    if(!f.id||!f.name||seen.has(f.id))return false;
+    seen.add(f.id);return true;
+  });
+}
+function normalizeVisualAssignments(raw,folders){
+  const valid=new Set(folders.map(folder=>folder.id)),out={};
+  if(raw&&typeof raw==='object'&&!Array.isArray(raw)){
+    for(const [key,value] of Object.entries(raw)){
+      if(/^(?:visual|reference):/.test(key)&&valid.has(value))out[key]=value;
+    }
+  }
+  return out;
+}
+function visualPersistableState(){
+  return {
+    version:2,
+    items:visualPersistableItems(),
+    folders:visualFolders.map(folder=>({...folder})),
+    assignments:normalizeVisualAssignments(visualFolderAssignments,visualFolders)
+  };
+}
+function visualEntryKey(source,id){return source+':'+id;}
+function allVisualEntries(){
+  return [
+    ...visualItems.map(item=>({source:'visual',item,key:visualEntryKey('visual',item.id)})),
+    ...referenceItems().map(item=>({source:'reference',item,key:visualEntryKey('reference',item.id)}))
+  ];
+}
+function visualEntryFolder(key){return visualFolderAssignments[key]||'';}
+function visualEntryFromKey(key){return allVisualEntries().find(e=>e.key===key)||null;}
+function commitVisualFolders(action,successMessage){
+  const prevFolders=visualFolders.map(f=>({...f}));
+  const prevAssignments={...visualFolderAssignments};
+  const prevActive=visualActiveFolderId;
+  try{
+    action();
+    saveLocal();setManualDrivePending(true);
+    renderVisualGallery();
+    if(successMessage)showToast(successMessage+' · Drive 저장 필요','success');
+    return true;
+  }catch(e){
+    visualFolders=prevFolders;visualFolderAssignments=prevAssignments;visualActiveFolderId=prevActive;
+    console.error(e);showToast('폴더 저장에 실패했습니다. 브라우저 저장 공간을 확인하세요.','error');
+    return false;
+  }
+}
+function createVisualFolder(){
+  const raw=window.prompt('새 폴더 이름을 입력하세요. (최대 48자)','');
+  if(raw===null)return;
+  const name=raw.trim().slice(0,48);
+  if(!name){showToast('폴더 이름을 입력하세요.','error');return;}
+  if(visualFolders.some(folder=>folder.name.toLocaleLowerCase()===name.toLocaleLowerCase())){showToast('같은 이름의 폴더가 있습니다.','error');return;}
+  commitVisualFolders(()=>{const id=uid('vf');visualFolders.push({id,name,createdAt:Date.now()});visualActiveFolderId=id;},'폴더 생성 완료');
+}
+function renameVisualFolder(id){
+  const folder=visualFolders.find(f=>f.id===id);if(!folder)return;
+  const raw=window.prompt('폴더 이름 변경',folder.name);if(raw===null)return;
+  const name=raw.trim().slice(0,48);if(!name)return showToast('폴더 이름을 입력하세요.','error');
+  if(visualFolders.some(f=>f.id!==id&&f.name.toLocaleLowerCase()===name.toLocaleLowerCase()))return showToast('같은 이름의 폴더가 있습니다.','error');
+  commitVisualFolders(()=>{folder.name=name;},'폴더 이름 변경 완료');
+}
+function deleteVisualFolder(id){
+  const folder=visualFolders.find(f=>f.id===id);if(!folder)return;
+  const used=Object.values(visualFolderAssignments).filter(v=>v===id).length;
+  if(!window.confirm('「'+folder.name+'」 폴더를 삭제할까요?\\n보관 중인 '+used+'개 자료는 삭제되지 않고 미분류로 이동합니다.'))return;
+  commitVisualFolders(()=>{
+    visualFolders=visualFolders.filter(f=>f.id!==id);
+    for(const [key,value] of Object.entries(visualFolderAssignments))if(value===id)delete visualFolderAssignments[key];
+    if(visualActiveFolderId===id)visualActiveFolderId='all';
+  },'폴더 삭제 완료 · 자료 유지');
+}
+function setVisualFolder(id){
+  if(id!=='all'&&id!=='unfiled'&&!visualFolders.some(f=>f.id===id))id='all';
+  visualActiveFolderId=id;
+  renderVisualGallery();
+}
+function setVisualFoldersForKeys(keys,folderId){
+  if(folderId && !visualFolders.some(f=>f.id===folderId))return showToast('선택한 폴더를 찾을 수 없습니다.','error');
+  const valid=new Set(allVisualEntries().map(e=>e.key));
+  const selected=[...new Set(keys)].filter(key=>valid.has(key));
+  if(!selected.length)return;
+  const before={...visualFolderAssignments};
+  for(const key of selected){if(folderId)visualFolderAssignments[key]=folderId;else delete visualFolderAssignments[key];}
+  try{saveLocal();setManualDrivePending(true);}
+  catch(error){visualFolderAssignments=before;console.error(error);return showToast('폴더 이동을 저장하지 못했습니다.','error');}
+  visualSelectedKeys.clear();
+  renderVisualGallery();
+  showToast(selected.length+'개 자료를 '+(visualFolders.find(f=>f.id===folderId)?.name||'미분류')+'로 정리했습니다.','success');
+}
+function toggleVisualSelection(key,checked){
+  checked?visualSelectedKeys.add(key):visualSelectedKeys.delete(key);
+  renderVisualBulkToolbar();
+}
+function renderVisualFolderList(entries){
+  const root=$('visual-folder-list');if(!root)return;
+  root.replaceChildren();
+  const make=(id,name,count,folder)=>{
+    const row=document.createElement('div');
+    row.className='visual-folder-row'+(visualActiveFolderId===id?' active':'');
+    const b=document.createElement('button');b.type='button';b.className='visual-folder-button';
+    b.textContent=(id==='all'?'▦  ':id==='unfiled'?'◇  ':'▤  ')+name;
+    b.setAttribute('aria-pressed',String(visualActiveFolderId===id));b.onclick=()=>setVisualFolder(id);
+    const counter=document.createElement('small');counter.textContent=String(count);b.appendChild(counter);
+    row.appendChild(b);
+    if(folder){
+      const rename=document.createElement('button');rename.type='button';rename.className='visual-folder-action';rename.textContent='✎';rename.title='폴더 이름 변경';rename.setAttribute('aria-label',name+' 이름 변경');rename.onclick=()=>renameVisualFolder(id);
+      const del=document.createElement('button');del.type='button';del.className='visual-folder-action';del.textContent='×';del.title='폴더 삭제 (자료는 유지)';del.setAttribute('aria-label',name+' 폴더 삭제');del.onclick=()=>deleteVisualFolder(id);
+      row.append(rename,del);
+    }
+    row.ondragover=event=>{if(Array.from(event.dataTransfer?.types||[]).includes('application/x-mjref-visual-key')){event.preventDefault();row.classList.add('drag-over');}};
+    row.ondragleave=()=>row.classList.remove('drag-over');
+    row.ondrop=event=>{
+      event.preventDefault();row.classList.remove('drag-over');
+      const key=event.dataTransfer?.getData('application/x-mjref-visual-key')||'';
+      if(key)setVisualFoldersForKeys([key],id==='all'||id==='unfiled'?'':id);
+    };
+    root.appendChild(row);
+  };
+  make('all','전체 비주얼',entries.length);
+  make('unfiled','미분류',entries.filter(e=>!visualEntryFolder(e.key)).length);
+  for(const folder of visualFolders){
+    make(folder.id,folder.name,entries.filter(e=>visualEntryFolder(e.key)===folder.id).length,folder);
+  }
+}
+function filteredVisualEntries(){
+  const q=($('visual-search')?.value||'').trim().toLocaleLowerCase();
+  return allVisualEntries().filter(e=>{
+    if(visualActiveFolderId==='unfiled' && visualEntryFolder(e.key))return false;
+    if(visualActiveFolderId!=='all'&&visualActiveFolderId!=='unfiled'&&visualEntryFolder(e.key)!==visualActiveFolderId)return false;
+    return !q||[e.item.title,e.item.fileName,e.item.notes,e.item.brand,e.item.sourceUrl].join(' ').toLocaleLowerCase().includes(q);
+  }).sort((a,b)=>(b.item.ts||0)-(a.item.ts||0));
+}
+function renderVisualBulkToolbar(){
+  const root=$('visual-bulk-toolbar');if(!root)return;
+  root.replaceChildren();
+  const visible=filteredVisualEntries();
+  const count=document.createElement('strong');
+  count.textContent=visualSelectedKeys.size?visualSelectedKeys.size+'개 선택':'여러 개를 선택해 폴더에 정리';
+  root.appendChild(count);
+  const selectAll=document.createElement('button');selectAll.type='button';selectAll.className='tb-btn';
+  selectAll.textContent='현재 목록 전체 선택';
+  selectAll.onclick=()=>{visible.forEach(e=>visualSelectedKeys.add(e.key));renderVisualGallery();};root.appendChild(selectAll);
+  if(visualSelectedKeys.size){
+    const clear=document.createElement('button');clear.type='button';clear.className='tb-btn';clear.textContent='선택 해제';
+    clear.onclick=()=>{visualSelectedKeys.clear();renderVisualGallery();};root.appendChild(clear);
+  }
+  const select=document.createElement('select');select.className='visual-bulk-select';select.setAttribute('aria-label','이동할 폴더');
+  select.add(new Option('미분류로 이동',''));
+  for(const folder of visualFolders)select.add(new Option(folder.name,folder.id));
+  root.appendChild(select);
+  const move=document.createElement('button');move.type='button';move.className='tb-btn primary';move.textContent='선택 항목 이동';
+  move.disabled=!visualSelectedKeys.size;
+  move.onclick=()=>setVisualFoldersForKeys([...visualSelectedKeys],select.value);
+  root.appendChild(move);
+}
+function observeVisualMedia(el,media){
+  if(!media)return;
+  if(!visualMediaObserver){
+    visualMediaObserver=new IntersectionObserver((entries,observer)=>{
+      for(const entry of entries){
+        if(entry.isIntersecting){
+          observer.unobserve(entry.target);
+          const ref=visualMediaLookup.get(entry.target);
+          if(ref)bindCardMedia(entry.target,ref);
+          visualMediaLookup.delete(entry.target);
+        }
+      }
+    },{rootMargin:'400px',threshold:0.01});
+  }
+  visualMediaLookup.set(el,media);
+  visualMediaObserver.observe(el);
+}
+
 
 async function ensureVisualAssetFolder(){
   if(visualAssetFolderId)return visualAssetFolderId;
@@ -2186,7 +2383,7 @@ async function uploadVisualIndexToDrive(){
     const existing=await findDriveFile(VISUAL_DATA_FILE,'application/json',folder);
     visualDataFileId=existing?.id||null;
   }
-  const serialized=JSON.stringify({version:1,items:visualPersistableItems()},null,2);
+  const serialized=JSON.stringify(visualPersistableState(),null,2);
   const blob=new Blob([serialized],{type:'application/json'});
   if(visualDataFileId){
     await driveFetch('https://www.googleapis.com/upload/drive/v3/files/'+encodeURIComponent(visualDataFileId)+'?uploadType=media',
@@ -2203,10 +2400,14 @@ async function loadVisualIndexFromDrive(){
   const folder=await ensureDriveFolder();
   const file=await findDriveFile(VISUAL_DATA_FILE,'application/json',folder);
   visualDataFileId=file?.id||null;
-  if(!file)return visualItems.length>0;
+  if(!file)return visualItems.length>0||visualFolders.length>0;
   const data=await (await driveFetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(file.id)+'?alt=media')).json();
   if(!Array.isArray(data.items))throw new Error('비주얼 보관함 데이터 형식이 올바르지 않습니다.');
   visualItems=data.items.map(normalizeVisualItem);
+  visualFolders=normalizeVisualFolders(data.folders);
+  visualFolderAssignments=normalizeVisualAssignments(data.assignments,visualFolders);
+  if(visualActiveFolderId!=='all'&&visualActiveFolderId!=='unfiled'&&!visualFolders.some(f=>f.id===visualActiveFolderId))visualActiveFolderId='all';
+  visualSelectedKeys.clear();
   return false;
 }
 
@@ -2214,8 +2415,9 @@ async function addVisualFiles(files,sourceType='visual_upload',navigate=true){
   const accepted=[...(files||[])].filter(f=>/^(?:image|video)\//i.test(f.type||''));
   if(!accepted.length){showToast('이미지 또는 영상만 추가할 수 있습니다.','error');return false;}
   const previous=visualItems.slice();
-  accepted.forEach(f=>{const item=makeVisualItem(f);item.sourceType=sourceType;visualItems.push(item);});
-  if(!(await saveData())){visualItems=previous;return false;}
+  const assignmentsBefore={...visualFolderAssignments};
+  accepted.forEach(f=>{const item=makeVisualItem(f);item.sourceType=sourceType;visualItems.push(item);if(visualFolders.some(folder=>folder.id===visualActiveFolderId))visualFolderAssignments[visualEntryKey('visual',item.id)]=visualActiveFolderId;});
+  if(!(await saveData())){visualItems=previous;visualFolderAssignments=assignmentsBefore;return false;}
   renderAll();
   if(navigate)setCollectionPage('visuals');
   showToast(`비주얼 ${accepted.length}개 저장 · Drive는 수동 저장`,'success');
@@ -2239,88 +2441,178 @@ async function onVisualDrop(event){
 
 function renderVisualGallery(){
   const gallery=$('visual-gallery');if(!gallery)return;
-  if($('visual-total'))$('visual-total').textContent=visualItems.length+'개 보관';
-  if($('nav-visual-count'))$('nav-visual-count').textContent=String(visualItems.length);
+  const entries=allVisualEntries();
+  if($('visual-total'))$('visual-total').textContent=entries.length+'개 보관 · 기존 레퍼런스 '+referenceItems().length+'개 포함';
+  if($('nav-visual-count'))$('nav-visual-count').textContent=String(entries.length);
   if(collectionPage!=='visuals')return;
+  renderVisualFolderList(entries);
+  renderVisualBulkToolbar();
+  const job=++visualRenderJob;
   gallery.replaceChildren();
-  const q=($('visual-search')?.value||'').trim().toLocaleLowerCase();
-  const matches=visualItems.filter(item=>(item.title+' '+(item.notes||'')).toLocaleLowerCase().includes(q)).sort((a,b)=>b.ts-a.ts);
-  if(!matches.length){
+  const filtered=filteredVisualEntries();
+  const shown=$('visual-visible-count');if(shown)shown.textContent=filtered.length+'개 표시';
+  if(!filtered.length){
     const empty=document.createElement('p');empty.className='visual-empty';
-    empty.textContent=q?'검색 결과가 없습니다.':'모아둔 비주얼이 없습니다. 파일을 올리면 태그 없이 저장됩니다.';
+    empty.textContent=($('visual-search')?.value||'').trim()?'검색 결과가 없습니다.':'이 폴더에 담긴 비주얼이 없습니다. 자료를 업로드하거나 다른 폴더에서 이동해 주세요.';
     gallery.appendChild(empty);return;
   }
-  for(const item of matches){
-    const button=document.createElement('button');button.type='button';button.className='visual-card';
-    button.title=item.title||'비주얼 보기';
-    button.onclick=()=>openVisualDetail(item.id);
-    const preview=document.createElement(item.type==='video'?'video':'img');
-    preview.className='visual-card-media';preview.setAttribute('aria-hidden','true');
-    if(item.type==='video'){preview.muted=true;preview.playsInline=true;preview.preload='metadata';}
-    else preview.alt=item.title||'비주얼 레퍼런스';
-    button.appendChild(preview);
-    const name=document.createElement('span');name.className='visual-card-title';name.textContent=item.title||item.fileName||'제목 없음';
-    button.appendChild(name);gallery.appendChild(button);
-    bindDriveMedia(preview,item);
-  }
+  let cursor=0;
+  const paint=()=>{
+    if(job!==visualRenderJob||collectionPage!=='visuals')return;
+    const frag=document.createDocumentFragment();
+    for(let end=Math.min(cursor+28,filtered.length);cursor<end;cursor++){
+      const entry=filtered[cursor],item=entry.item;
+      const card=document.createElement('article');card.className='visual-card';
+      card.draggable=true;card.dataset.visualKey=entry.key;
+      card.ondragstart=event=>{event.dataTransfer.setData('application/x-mjref-visual-key',entry.key);event.dataTransfer.effectAllowed='move';};
+      const pick=document.createElement('input');pick.type='checkbox';pick.className='visual-card-select';
+      pick.checked=visualSelectedKeys.has(entry.key);pick.title='폴더 정리용 선택';
+      pick.setAttribute('aria-label',(item.title||'비주얼')+' 선택');
+      pick.onchange=()=>toggleVisualSelection(entry.key,pick.checked);
+      const open=document.createElement('button');open.type='button';open.className='visual-card-open';
+      open.title=item.title||'비주얼 보기';open.onclick=()=>openVisualDetail(item.id,entry.source);
+      const mediaRef=item.type==='carousel'?(item.carousel||[]).find(ref=>hasMediaReference(ref)):item;
+      if(item.type==='link'&&!isDirectMediaUrl(item.src||item.sourceUrl)){
+        const placeholder=document.createElement('div');placeholder.className='visual-media-placeholder';placeholder.textContent='LINK';open.appendChild(placeholder);
+      }else if(mediaRef){
+        const video=(item.type==='video')||/^video\//i.test(mediaRef.mimeType||'');
+        const preview=document.createElement(video?'video':'img');
+        preview.className='visual-card-media';
+        if(video){preview.muted=true;preview.playsInline=true;preview.preload='none';}
+        else{preview.alt=item.title||'비주얼 레퍼런스';preview.loading='lazy';}
+        open.appendChild(preview);observeVisualMedia(preview,mediaRef);
+      }
+      if(item.type==='carousel'){
+        const indicator=document.createElement('span');indicator.className='visual-card-slides';
+        indicator.textContent=(item.carousel||[]).length+'장';open.appendChild(indicator);
+      }
+      const title=document.createElement('span');title.className='visual-card-title';
+      title.textContent=item.title||item.fileName||'제목 없음';open.appendChild(title);
+      const origin=document.createElement('span');origin.className='visual-card-origin';
+      origin.textContent=entry.source==='reference'?'레퍼런스 연결':'비주얼 보관';
+      const folderName=visualFolders.find(folder=>folder.id===visualEntryFolder(entry.key))?.name;
+      if(folderName)origin.textContent+=' · '+folderName;
+      open.appendChild(origin);
+      card.append(pick,open);frag.appendChild(card);
+    }
+    gallery.appendChild(frag);
+    if(cursor<filtered.length)requestAnimationFrame(paint);
+  };
+  paint();
 }
 
-function openVisualDetail(id){
-  const item=visualItems.find(it=>it.id===id);if(!item)return;
-  visualSelectedId=id;
+
+function renderVisualDetailMedia(item,index=0){
+  const root=$('visual-detail-media');root.replaceChildren();
+  const media=item.type==='carousel'?(item.carousel||[]):[item];
+  if(!media.length)return;
+  const safe=Math.max(0,Math.min(media.length-1,index));
+  const selected=media[safe];
+  if(item.type==='link'&&!isDirectMediaUrl(item.src||item.sourceUrl)){
+    const link=document.createElement('a');link.textContent='원본 웹사이트 열기 ↗';
+    link.href=item.sourceUrl||item.src||'#';link.target='_blank';link.rel='noopener noreferrer';
+    root.append(link);return;
+  }
+  const video=item.type==='video'||/^video\//i.test(selected.mimeType||'');
+  const el=document.createElement(video?'video':'img');
+  if(video){el.controls=true;el.preload='metadata';}else el.alt=item.title||'비주얼 이미지';
+  root.append(el);bindDriveMedia(el,selected);
+  if(media.length>1){
+    const controls=document.createElement('div');controls.className='visual-detail-carousel-tools';
+    const prev=document.createElement('button');prev.type='button';prev.textContent='이전';prev.onclick=()=>renderVisualDetailMedia(item,(safe+media.length-1)%media.length);
+    const label=document.createElement('span');label.textContent=(safe+1)+' / '+media.length;
+    const next=document.createElement('button');next.type='button';next.textContent='다음';next.onclick=()=>renderVisualDetailMedia(item,(safe+1)%media.length);
+    controls.append(prev,label,next);root.append(controls);
+  }
+}
+function openVisualDetail(id,source='visual'){
+  const item=source==='reference'?referenceItems().find(it=>it.id===id):visualItems.find(it=>it.id===id);
+  if(!item)return;
+  visualSelectedId=id;visualSelectedSource=source;
+  const fromReference=source==='reference';
   $('visual-edit-title').value=item.title||'';
   $('visual-edit-notes').value=item.notes||'';
   $('visual-edit-link').value=item.sourceUrl||'';
-  const media=$('visual-detail-media');media.replaceChildren();
-  const el=document.createElement(item.type==='video'?'video':'img');
-  if(item.type==='video'){el.controls=true;el.preload='metadata';}else el.alt=item.title||'보관된 비주얼';
-  media.appendChild(el);bindDriveMedia(el,item);
+  for(const field of ['visual-edit-title','visual-edit-notes','visual-edit-link'])$(field).readOnly=fromReference;
+  $('visual-source-note').textContent=fromReference?'기존 레퍼런스와 연결된 자료입니다. 제목·메모·태그는 원본에서 수정하고 여기서는 폴더만 정리합니다.':'비주얼 자료는 AI 분류 없이 보관됩니다.';
+  const folderSelect=$('visual-edit-folder');
+  folderSelect.replaceChildren(new Option('미분류',''));
+  for(const folder of visualFolders)folderSelect.add(new Option(folder.name,folder.id));
+  folderSelect.value=visualEntryFolder(visualEntryKey(source,id));
+  $('visual-detail-delete').hidden=fromReference;
+  $('visual-detail-origin').textContent=fromReference?'원본 레퍼런스 열기':'레퍼런스로 이동';
+  $('visual-detail-save').textContent=fromReference?'폴더 저장':'수정 저장';
+  renderVisualDetailMedia(item);
   $('visual-dialog').showModal();
 }
-
 function closeVisualDetail(){
   if($('visual-dialog')?.open)$('visual-dialog').close();
-  visualSelectedId=null;
+  visualSelectedId=null;visualSelectedSource='visual';
 }
-
 async function saveVisualDetail(){
-  const it=visualItems.find(x=>x.id===visualSelectedId);if(!it)return;
+  const source=visualSelectedSource;
+  const it=source==='reference'?referenceItems().find(x=>x.id===visualSelectedId):visualItems.find(x=>x.id===visualSelectedId);
+  if(!it)return;
+  const key=visualEntryKey(source,it.id);
+  const prevAssignment=visualFolderAssignments[key]||'';
+  const folderId=$('visual-edit-folder')?.value||'';
+  if(folderId&&!visualFolders.some(f=>f.id===folderId))return showToast('선택한 폴더가 존재하지 않습니다.','error');
   const backup={title:it.title,notes:it.notes,sourceUrl:it.sourceUrl};
-  it.title=$('visual-edit-title').value.trim()||it.fileName||'비주얼';
-  it.notes=$('visual-edit-notes').value;
-  it.sourceUrl=$('visual-edit-link').value.trim();
-  if(!(await saveData())){Object.assign(it,backup);return;}
-  renderVisualGallery();closeVisualDetail();
-  showToast('비주얼 수정 저장 완료 · Drive 저장은 별도','success');
+  if(source==='visual'){
+    it.title=$('visual-edit-title').value.trim()||it.fileName||'비주얼';
+    it.notes=$('visual-edit-notes').value;
+    it.sourceUrl=$('visual-edit-link').value.trim();
+  }
+  if(folderId)visualFolderAssignments[key]=folderId;else delete visualFolderAssignments[key];
+  if(!(await saveData())){
+    Object.assign(it,backup);
+    if(prevAssignment)visualFolderAssignments[key]=prevAssignment;else delete visualFolderAssignments[key];
+    return;
+  }
+  closeVisualDetail();renderVisualGallery();
+  showToast('비주얼 폴더 저장 완료 · Drive 저장은 별도','success');
 }
-
 function deleteVisualItem(){
+  if(visualSelectedSource==='reference')return showToast('기존 레퍼런스는 원본에서만 삭제할 수 있습니다.','error');
   const it=visualItems.find(x=>x.id===visualSelectedId);if(!it)return;
   if(!confirm('이 비주얼을 보관함에서 삭제할까요?'))return;
-  const previous=visualItems.slice(),deletedBefore=getDeletedDriveIds();
+  const previous=visualItems.slice(),deletedBefore=getDeletedDriveIds(),previousAssignments={...visualFolderAssignments};
   visualItems=visualItems.filter(x=>x.id!==it.id);
+  delete visualFolderAssignments[visualEntryKey('visual',it.id)];
   rememberDeletedDriveIds(collectDriveIdsFromItem(it));
   try{saveLocal();setManualDrivePending(true);}
-  catch(err){visualItems=previous;persistDeletedDriveIds(deletedBefore);showToast('삭제를 저장하지 못했습니다.','error');return;}
+  catch(err){visualItems=previous;visualFolderAssignments=previousAssignments;persistDeletedDriveIds(deletedBefore);showToast('삭제를 저장하지 못했습니다.','error');return;}
+  visualSelectedKeys.delete(visualEntryKey('visual',it.id));
   closeVisualDetail();renderVisualGallery();
   showToast('비주얼 삭제 예약 · Drive 저장 시 반영','success');
 }
-
 async function moveVisualToReferences(){
+  if(visualSelectedSource==='reference'){
+    const id=visualSelectedId;
+    closeVisualDetail();setCollectionPage('references');openDetail(id);
+    return;
+  }
   const idx=visualItems.findIndex(it=>it.id===visualSelectedId);if(idx<0)return;
   const item=visualItems[idx];
+  const oldKey=visualEntryKey('visual',item.id),newKey=visualEntryKey('reference',item.id);
+  const folder=visualFolderAssignments[oldKey]||'';
   visualItems.splice(idx,1);
   item.collectionKind='references';
   item.facets={...cleanFacets({}),hex:''};
   items.push(item);
+  delete visualFolderAssignments[oldKey];
+  if(folder)visualFolderAssignments[newKey]=folder;
   if(!(await saveData())){
     items=items.filter(it=>it.id!==item.id);
     item.collectionKind='visual';item.facets={};
+    delete visualFolderAssignments[newKey];
+    if(folder)visualFolderAssignments[oldKey]=folder;
     visualItems.splice(idx,0,item);return;
   }
   closeVisualDetail();renderAll();setCollectionPage('references');
-  showToast('레퍼런스로 이동했습니다. 이제 분석 태그를 사용할 수 있습니다.','success');
+  showToast('레퍼런스로 이동했습니다. 보관함 폴더는 유지됩니다.','success');
 }
+
 
 // ─── UI & Rendering ───
 function renderAll(){
