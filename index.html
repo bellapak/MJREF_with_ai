@@ -93,6 +93,7 @@
 
   <nav class="collection-nav" aria-label="아카이브 페이지">
     <button type="button" id="nav-references" aria-current="page" onclick="setCollectionPage('references')">레퍼런스</button>
+    <button type="button" id="nav-visuals" onclick="setCollectionPage('visuals')">비주얼 보관함 <span id="nav-visual-count">0</span></button>
     <button type="button" id="nav-copies" onclick="setCollectionPage('copies')">카피 모음 <span id="copy-nav-count">0</span></button>
     <button type="button" id="nav-detailPages" onclick="setCollectionPage('detailPages')">상세페이지 모음 <span id="pdp-nav-count">0</span></button>
     <button type="button" id="nav-pdfs" onclick="setCollectionPage('pdfs')">PDF 자료실</button>
@@ -231,6 +232,21 @@
 
   </div>
 
+  <section id="visual-page" hidden aria-labelledby="visual-title">
+    <header class="visual-header">
+      <div><span class="visual-eyebrow">VISUAL INBOX</span><h1 id="visual-title">비주얼 보관함</h1><p>설명보다 이미지가 먼저인 레퍼런스. 태그 없이 모아두세요.</p></div>
+      <div class="visual-header-actions"><span id="visual-total">0개 보관</span><button class="tb-btn primary" type="button" onclick="document.getElementById('visual-file-input').click()">+ 비주얼 추가</button></div>
+    </header>
+    <div id="visual-drop" class="visual-drop" ondragover="onVisualDragOver(event)" ondragleave="onVisualDragLeave(event)" ondrop="onVisualDrop(event)">
+      <strong>이미지·영상 파일을 여기에 드롭</strong>
+      <span>여러 장을 한 번에 올려도 각각 보관합니다 · 자동 태그 없음</span>
+      <button class="tb-btn" type="button" onclick="document.getElementById('visual-file-input').click()">파일 선택</button>
+    </div>
+    <input id="visual-file-input" type="file" accept="image/*,video/*" multiple hidden onchange="handleVisualFileInput(event)">
+    <div class="visual-tools"><input id="visual-search" type="search" placeholder="제목·메모로 검색" aria-label="비주얼 보관함 검색" oninput="renderVisualGallery()"><small>일반 업로드에서도 <b>pur.</b> 또는 <b>rf.</b>로 시작하는 파일명은 이곳으로 자동 분류됩니다.</small></div>
+    <div id="visual-gallery" class="visual-gallery" aria-live="polite"></div>
+  </section>
+
   <section id="copy-page" hidden aria-labelledby="copy-page-title">
     <header class="copy-page-head"><h1 id="copy-page-title">카피 모음</h1></header>
     <div class="copy-layout">
@@ -314,6 +330,17 @@
       </div>
     </form>
   </dialog>
+
+<dialog id="visual-dialog" class="visual-dialog" aria-label="비주얼 레퍼런스 수정">
+  <div class="visual-dialog-head"><strong>비주얼 보관함</strong><button type="button" aria-label="닫기" onclick="closeVisualDetail()">×</button></div>
+  <div id="visual-detail-media" class="visual-detail-media"></div>
+  <div class="visual-dialog-fields">
+    <label>제목<input type="text" id="visual-edit-title" placeholder="비주얼 제목"></label>
+    <label>메모 (선택)<textarea id="visual-edit-notes" rows="3" placeholder="나중에 기억할 포인트만 남겨두세요."></textarea></label>
+    <label>출처 링크 (선택)<input type="url" id="visual-edit-link" placeholder="https://"></label>
+  </div>
+  <div class="visual-dialog-actions"><button type="button" class="tb-btn" onclick="deleteVisualItem()">삭제</button><button type="button" class="tb-btn" onclick="moveVisualToReferences()">레퍼런스로 이동</button><button type="button" class="tb-btn primary" onclick="saveVisualDetail()">수정 저장</button></div>
+</dialog>
 
   <!-- DETAIL PANEL -->
   <div id="detail-panel">
