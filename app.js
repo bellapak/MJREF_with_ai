@@ -1377,9 +1377,11 @@ async function saveToDrive(silent=false){
       saveLocalBestEffort();
     }
 
-    // 비주얼 보관함 미디어는 일반 assets와 다른 폴더에 저장해 AI 분류 대상에서 제외합니다.
+    // 원본 레퍼런스 업로드 후 비주얼 복사본의 Drive 파일을 공유하여 중복 업로드 방지.
+    shareOriginalMediaInVisual();
+    // 비주얼만 별도 업로드한 미디어는 기존 방식으로 보관.
     for(const it of visualItems){
-      if(it.driveFileId)continue;
+      if(it.driveFileId||it.type==='link'||it.type==='carousel')continue;
       currentMedia='비주얼 보관함: '+(it.title||it.fileName||it.id);
       const blob=it._file||await getLocalBlob(it.localBlobKey);
       if(!blob)throw new Error(currentMedia+' 원본 파일을 찾지 못했습니다.');
@@ -1392,7 +1394,10 @@ async function saveToDrive(silent=false){
       completed++;
       saveLocalBestEffort();
     }
-    if(visualItems.some(it=>!it.driveFileId))throw new Error('비주얼 보관함 미디어 업로드가 완료되지 않았습니다.');
+    if(visualItems.some(it=>(it.type==='image'||it.type==='video')&&it.localBlobKey&&!it.driveFileId))
+      throw new Error('비주얼 보관함 원본 업로드가 완료되지 않았습니다.');
+    if(visualItems.some(it=>it.type==='carousel'&&(it.carousel||[]).some(sl=>sl.localBlobKey&&!sl.driveFileId)))
+      throw new Error('비주얼 보관함 캐러셀 원본 저장을 확인하지 못했습니다.');
     // 아직 원본이 업로드되지 않은 미디어가 있으면 JSON만 먼저 저장하지 않습니다.
     const missing=[];
     items.forEach(it=>{
@@ -1420,9 +1425,10 @@ async function saveToDrive(silent=false){
     }
     currentMedia='레퍼런스 목록(JSON)';
     await uploadDataFile();
-    if(visualItems.length||visualFolders.length||Object.keys(visualFolderAssignments).length||visualDataFileId){currentMedia='비주얼 보관함 목록(JSON)';await uploadVisualIndexToDrive();}
+    currentMedia='비주얼 보관함 목록(JSON)';
+    await uploadVisualIndexToDrive();
     // 매체 및 JSON이 Drive에 안전하게 업로드된 다음에만 삭제 예약을 처리합니다.
-    const pendingDeleteIds=[...getDeletedDriveIds()];
+    const pendingDeleteIds=orphanMediaIds([...getDeletedDriveIds()]);
     if(pendingDeleteIds.length){
       const results=await Promise.allSettled(pendingDeleteIds.map(deleteDriveFile));
       const failed=pendingDeleteIds.filter((_,i)=>results[i].status==='rejected');
@@ -1436,6 +1442,8 @@ async function saveToDrive(silent=false){
         return false;
       }
     }
+    // 과거 버전에서 예약된 삭제 중 현재 다른 보관함에서 쓰는 파일은 제거하지 않습니다.
+    if(!pendingDeleteIds.length&&getDeletedDriveIds().size)persistDeletedDriveIds(new Set());
     saveLocalBestEffort();
     setManualDrivePending(!!localSaveWarning);
     const notes=[aiMergeWarning?'상세페이지 AI 결과 자동 병합을 건너뛰었습니다. 결과 반영 버튼에서 별도 확인해 주세요.':'',localSaveWarning].filter(Boolean);
@@ -1547,8 +1555,9 @@ async function loadFromDrive(){
       else legacyCopiesKept=copyNotes.length>0; // 구버전 Drive 파일은 로컬 카피를 지우지 않는다.
     }else{ groups=[]; categories=[]; items=[]; legacyCopiesKept=copyNotes.length>0; }
     items=items.filter(it=>!collectDriveIdsFromItem(it).some(id=>deleted.has(id)));
-    const sync=await syncItemsWithDriveAssets();
     visualLocalKept=await loadVisualIndexFromDrive();
+    if(migrateLegacyVisualAssignments())visualLocalKept=true;
+    const sync=await syncItemsWithDriveAssets();
     normalizeCategoryGroups();
     ensureDefaultTaxonomy();
     saveLocal();
@@ -2031,38 +2040,34 @@ function buildCarouselGroupsFromLooseAssets(){
 }
 
 async function deleteItem(id){
-  const it=items.find(i=>i.id===id);
-  if(!it) return;
-  const ids=collectDriveIdsFromItem(it);
-  const msg=ids.length?`삭제할까요?\nDrive 파일 ${ids.length}개는 다음 수동 'Drive 저장' 시 삭제됩니다.`:'삭제할까요?';
-  if(!confirm(msg)) return;
-  rememberDeletedDriveIds(ids);
-  items=items.filter(i=>i.id!==id);
+  const ref=items.find(it=>it.id===id);if(!ref)return;
+  const inVisual=visualItems.some(v=>v.originReferenceId===id);
+  if(!confirm(inVisual
+    ?'레퍼런스에서 삭제할까요?\n비주얼 보관함에 추가한 사본은 유지됩니다.'
+    :'레퍼런스에서 삭제할까요?\n다른 곳에서 사용하지 않는 Drive 미디어만 수동 저장 시 정리됩니다.'))return;
+  const oldItems=items.slice(),oldAssignments={...visualFolderAssignments},oldDeleted=getDeletedDriveIds();
+  items=items.filter(it=>it.id!==id);
+  delete visualFolderAssignments['reference:'+id];
+  rememberDeletedDriveIds(orphanMediaIds(collectDriveIdsFromItem(ref)));
+  try{saveLocal();setManualDrivePending(true);}
+  catch(error){items=oldItems;visualFolderAssignments=oldAssignments;persistDeletedDriveIds(oldDeleted);showToast('삭제에 실패했습니다.','error');return;}
   bulkSelectedIds.delete(id);
-  if(selectedId===id) closeDetail();
-  saveLocal(); setManualDrivePending(true); renderAll();
-  showToast('로컬 삭제 완료 · Drive에는 수동 저장 시 반영됩니다','success');
+  if(selectedId===id)closeDetail();
+  renderAll();
+  showToast('레퍼런스 삭제 완료 · 비주얼 보관함은 유지','success');
 }
-
-// 모아둔 레퍼런스 전체 삭제: 로컬에서만 즉시 삭제하며, Drive 정리는 수동 저장 시점에 실행됩니다.
 async function deleteAllItems(){
   const refs=referenceItems();
-  if(!refs.length){ showToast('삭제할 레퍼런스가 없어요','error'); return; }
-  const count=refs.length;
-  if(!confirm(`정말 전체 ${count}개 레퍼런스를 모두 삭제할까요?\n이 작업은 되돌릴 수 없습니다.`)) return;
-
-  const allDriveIds=[];
-  refs.forEach(it=>allDriveIds.push(...collectDriveIdsFromItem(it)));
-  rememberDeletedDriveIds(allDriveIds);
-
+  if(!refs.length)return showToast('삭제할 레퍼런스가 없습니다.','error');
+  if(!confirm('레퍼런스 '+refs.length+'개를 모두 삭제할까요?\n비주얼 보관함은 그대로 유지됩니다.'))return;
+  const oldItems=items.slice(),oldDeleted=getDeletedDriveIds();
+  const ids=refs.flatMap(it=>collectDriveIdsFromItem(it));
   items=items.filter(isDetailPageItem);
-  bulkSelectedIds.clear();
-  selectedId=null;
-  $('detail-panel')?.classList.remove('open');
-  saveLocal();
-  setManualDrivePending(true);
-  renderAll();
-  showToast('로컬 전체 삭제 완료 · Drive에는 수동 저장 시 반영됩니다','success');
+  rememberDeletedDriveIds(orphanMediaIds(ids));
+  try{saveLocal();setManualDrivePending(true);}
+  catch(error){items=oldItems;persistDeletedDriveIds(oldDeleted);showToast('삭제 저장에 실패했습니다.','error');return;}
+  bulkSelectedIds.clear();selectedId=null;$('detail-panel')?.classList.remove('open');
+  renderAll();showToast('레퍼런스 전체 삭제 완료 · 비주얼 보관함은 유지','success');
 }
 
 // ─── Media Binding (Lazy Loaded) ───
@@ -2164,6 +2169,9 @@ function normalizeVisualItem(raw={}){
   item.collectionKind='visual';
   item.facets={};
   item.catIds=[];
+  item.detailPage=null;
+  item.videoAnalysis=null;
+  item.originReferenceId=String(raw.originReferenceId||'');
   return item;
 }
 
@@ -2204,7 +2212,7 @@ function normalizeVisualAssignments(raw,folders){
 }
 function visualPersistableState(){
   return {
-    version:2,
+    version:3,
     items:visualPersistableItems(),
     folders:visualFolders.map(folder=>({...folder})),
     assignments:normalizeVisualAssignments(visualFolderAssignments,visualFolders)
@@ -2212,10 +2220,91 @@ function visualPersistableState(){
 }
 function visualEntryKey(source,id){return source+':'+id;}
 function allVisualEntries(){
-  return [
-    ...visualItems.map(item=>({source:'visual',item,key:visualEntryKey('visual',item.id)})),
-    ...referenceItems().map(item=>({source:'reference',item,key:visualEntryKey('reference',item.id)}))
-  ];
+  // 비주얼 보관함은 사용자가 선택해 추가한 자료만 표시합니다.
+  return visualItems.map(item=>({source:'visual',item,key:visualEntryKey('visual',item.id)}));
+}
+function makeReferenceVisualCopy(ref){
+  return normalizeVisualItem({...ref,id:uid('v'),originReferenceId:ref.id,
+    collectionKind:'visual',sourceType:'visual_copy',facets:{},catIds:[],detailPage:null,
+    videoAnalysis:null,ts:Date.now()});
+}
+function migrateLegacyVisualAssignments(){
+  let moved=0;
+  for(const [key,folder] of Object.entries(visualFolderAssignments)){
+    if(!key.startsWith('reference:'))continue;
+    const ref=items.find(it=>it.id===key.slice(10));
+    if(ref){
+      let copy=visualItems.find(it=>it.originReferenceId===ref.id);
+      if(!copy){copy=makeReferenceVisualCopy(ref);visualItems.push(copy);}
+      visualFolderAssignments[visualEntryKey('visual',copy.id)]=folder;
+    }
+    delete visualFolderAssignments[key];
+    moved++;
+  }
+  return moved;
+}
+function activeMediaIds(){
+  const ids=new Set();
+  [...items,...visualItems].forEach(it=>collectDriveIdsFromItem(it).forEach(id=>ids.add(id)));
+  return ids;
+}
+function orphanMediaIds(deletedIds){
+  const used=activeMediaIds();
+  return [...new Set(deletedIds.filter(Boolean))].filter(id=>!used.has(id));
+}
+function shareOriginalMediaInVisual(){
+  visualItems.forEach(v=>{
+    const original=items.find(it=>it.id===v.originReferenceId);
+    if(!original)return;
+    if(!v.driveFileId&&original.driveFileId){
+      v.driveFileId=original.driveFileId;
+      v.mimeType=original.mimeType||v.mimeType;
+      v.thumbnailLink=original.thumbnailLink||v.thumbnailLink;
+    }
+    if(v.type==='carousel'&&original.type==='carousel'){
+      (v.carousel||[]).forEach((slide,i)=>{
+        const source=original.carousel?.[i];
+        if(source?.driveFileId&&!slide.driveFileId){
+          slide.driveFileId=source.driveFileId;
+          slide.mimeType=source.mimeType||slide.mimeType;
+          slide.thumbnailLink=source.thumbnailLink||slide.thumbnailLink;
+        }
+      });
+    }
+  });
+}
+async function copyReferenceToVisual(id,options={}){
+  if(driveSaveBusy||copyDriveLoading||aiSyncBusy)return showToast('Drive 작업이 끝난 후 추가해 주세요.','error');
+  const ref=items.find(it=>it.id===id);
+  if(!ref)return showToast('선택한 레퍼런스를 찾을 수 없습니다.','error');
+  const existing=visualItems.find(it=>it.originReferenceId===ref.id);
+  if(existing){
+    showToast('이미 비주얼 보관함에 추가된 자료입니다.','success');
+    if(options.navigate)setCollectionPage('visuals');
+    return existing;
+  }
+  const copy=makeReferenceVisualCopy(ref);visualItems.push(copy);
+  if(!(await saveData())){visualItems=visualItems.filter(it=>it.id!==copy.id);return null;}
+  renderAll();
+  showToast('비주얼 보관함에 추가했습니다 · 레퍼런스 원본은 유지','success');
+  if(options.navigate)setCollectionPage('visuals');
+  return copy;
+}
+async function copySelectedReferencesToVisual(ids){
+  if(driveSaveBusy||copyDriveLoading||aiSyncBusy)return showToast('Drive 작업 후 추가해 주세요.','error');
+  const made=[];
+  ids.forEach(id=>{
+    const ref=items.find(it=>it.id===id);
+    if(ref&&!visualItems.some(v=>v.originReferenceId===id)){
+      const copy=makeReferenceVisualCopy(ref);visualItems.push(copy);made.push(copy);
+    }
+  });
+  if(!made.length)return showToast('선택 항목은 이미 비주얼 보관함에 있습니다.','success');
+  if(!(await saveData())){
+    const addedIds=new Set(made.map(it=>it.id));visualItems=visualItems.filter(it=>!addedIds.has(it.id));return;
+  }
+  bulkSelectedIds.clear();renderAll();
+  showToast('선택한 '+made.length+'개를 비주얼 보관함에 추가했습니다 · 원본 유지','success');
 }
 function visualEntryFolder(key){return visualFolderAssignments[key]||'';}
 function visualEntryFromKey(key){return allVisualEntries().find(e=>e.key===key)||null;}
@@ -2442,7 +2531,7 @@ async function onVisualDrop(event){
 function renderVisualGallery(){
   const gallery=$('visual-gallery');if(!gallery)return;
   const entries=allVisualEntries();
-  if($('visual-total'))$('visual-total').textContent=entries.length+'개 보관 · 기존 레퍼런스 '+referenceItems().length+'개 포함';
+  if($('visual-total'))$('visual-total').textContent=entries.length+'개 보관 · 직접 추가한 자료만 표시';
   if($('nav-visual-count'))$('nav-visual-count').textContent=String(entries.length);
   if(collectionPage!=='visuals')return;
   renderVisualFolderList(entries);
@@ -2489,7 +2578,7 @@ function renderVisualGallery(){
       const title=document.createElement('span');title.className='visual-card-title';
       title.textContent=item.title||item.fileName||'제목 없음';open.appendChild(title);
       const origin=document.createElement('span');origin.className='visual-card-origin';
-      origin.textContent=entry.source==='reference'?'레퍼런스 연결':'비주얼 보관';
+      origin.textContent=item.originReferenceId?'레퍼런스에서 추가':'비주얼 보관';
       const folderName=visualFolders.find(folder=>folder.id===visualEntryFolder(entry.key))?.name;
       if(folderName)origin.textContent+=' · '+folderName;
       open.appendChild(origin);
@@ -2534,13 +2623,13 @@ function openVisualDetail(id,source='visual'){
   $('visual-edit-notes').value=item.notes||'';
   $('visual-edit-link').value=item.sourceUrl||'';
   for(const field of ['visual-edit-title','visual-edit-notes','visual-edit-link'])$(field).readOnly=fromReference;
-  $('visual-source-note').textContent=fromReference?'기존 레퍼런스와 연결된 자료입니다. 제목·메모·태그는 원본에서 수정하고 여기서는 폴더만 정리합니다.':'비주얼 자료는 AI 분류 없이 보관됩니다.';
+  $('visual-source-note').textContent=item.originReferenceId?'레퍼런스에서 별도로 보관한 사본입니다. 두 공간의 삭제는 서로 영향을 주지 않습니다.':'비주얼 자료는 AI 분류 없이 보관되고 레퍼런스와 독립적으로 관리됩니다.';
   const folderSelect=$('visual-edit-folder');
   folderSelect.replaceChildren(new Option('미분류',''));
   for(const folder of visualFolders)folderSelect.add(new Option(folder.name,folder.id));
   folderSelect.value=visualEntryFolder(visualEntryKey(source,id));
   $('visual-detail-delete').hidden=fromReference;
-  $('visual-detail-origin').textContent=fromReference?'원본 레퍼런스 열기':'레퍼런스로 이동';
+  $('visual-detail-origin').textContent=items.some(it=>it.id===item.originReferenceId)?'원본 레퍼런스 열기':'레퍼런스로 복사';
   $('visual-detail-save').textContent=fromReference?'폴더 저장':'수정 저장';
   renderVisualDetailMedia(item);
   $('visual-dialog').showModal();
@@ -2573,46 +2662,35 @@ async function saveVisualDetail(){
   showToast('비주얼 폴더 저장 완료 · Drive 저장은 별도','success');
 }
 function deleteVisualItem(){
-  if(visualSelectedSource==='reference')return showToast('기존 레퍼런스는 원본에서만 삭제할 수 있습니다.','error');
   const it=visualItems.find(x=>x.id===visualSelectedId);if(!it)return;
-  if(!confirm('이 비주얼을 보관함에서 삭제할까요?'))return;
-  const previous=visualItems.slice(),deletedBefore=getDeletedDriveIds(),previousAssignments={...visualFolderAssignments};
+  if(!confirm('이 자료를 비주얼 보관함에서 삭제할까요?\n원본 레퍼런스는 유지됩니다.'))return;
+  const oldItems=visualItems.slice(),oldDeleted=getDeletedDriveIds(),oldFolders={...visualFolderAssignments};
   visualItems=visualItems.filter(x=>x.id!==it.id);
   delete visualFolderAssignments[visualEntryKey('visual',it.id)];
-  rememberDeletedDriveIds(collectDriveIdsFromItem(it));
+  rememberDeletedDriveIds(orphanMediaIds(collectDriveIdsFromItem(it)));
   try{saveLocal();setManualDrivePending(true);}
-  catch(err){visualItems=previous;visualFolderAssignments=previousAssignments;persistDeletedDriveIds(deletedBefore);showToast('삭제를 저장하지 못했습니다.','error');return;}
+  catch(error){visualItems=oldItems;visualFolderAssignments=oldFolders;persistDeletedDriveIds(oldDeleted);showToast('삭제 저장에 실패했습니다.','error');return;}
   visualSelectedKeys.delete(visualEntryKey('visual',it.id));
   closeVisualDetail();renderVisualGallery();
-  showToast('비주얼 삭제 예약 · Drive 저장 시 반영','success');
+  showToast('비주얼에서 삭제 완료 · 레퍼런스는 유지','success');
 }
 async function moveVisualToReferences(){
-  if(visualSelectedSource==='reference'){
-    const id=visualSelectedId;
-    closeVisualDetail();setCollectionPage('references');openDetail(id);
-    return;
+  const v=visualItems.find(it=>it.id===visualSelectedId);if(!v)return;
+  const source=items.find(it=>it.id===v.originReferenceId);
+  if(source){
+    closeVisualDetail();setCollectionPage(isDetailPageItem(source)?'detailPages':'references');
+    openDetail(source.id);return;
   }
-  const idx=visualItems.findIndex(it=>it.id===visualSelectedId);if(idx<0)return;
-  const item=visualItems[idx];
-  const oldKey=visualEntryKey('visual',item.id),newKey=visualEntryKey('reference',item.id);
-  const folder=visualFolderAssignments[oldKey]||'';
-  visualItems.splice(idx,1);
-  item.collectionKind='references';
-  item.facets={...cleanFacets({}),hex:''};
-  items.push(item);
-  delete visualFolderAssignments[oldKey];
-  if(folder)visualFolderAssignments[newKey]=folder;
-  if(!(await saveData())){
-    items=items.filter(it=>it.id!==item.id);
-    item.collectionKind='visual';item.facets={};
-    delete visualFolderAssignments[newKey];
-    if(folder)visualFolderAssignments[oldKey]=folder;
-    visualItems.splice(idx,0,item);return;
-  }
+  const copy=normalizeItem({...v,id:uid(),collectionKind:'references',facets:{},catIds:[],detailPage:null,
+    videoAnalysis:null,ts:Date.now()});
+  copy.collectionKind='references';
+  items.push(copy);
+  if(!(await saveData())){items=items.filter(it=>it.id!==copy.id);return;}
+  v.originReferenceId=copy.id;
+  try{saveLocal();setManualDrivePending(true);}catch(e){console.warn(e);}
   closeVisualDetail();renderAll();setCollectionPage('references');
-  showToast('레퍼런스로 이동했습니다. 보관함 폴더는 유지됩니다.','success');
+  showToast('레퍼런스로 복사 완료 · 비주얼 사본은 유지','success');
 }
-
 
 // ─── UI & Rendering ───
 function renderAll(){
@@ -2767,6 +2845,7 @@ function updateBulkToolbars(){
       count.textContent=`${selected.length}개 선택`;
       actions.append(count);
       create('상세페이지로 이동',()=>bulkMoveCollection('detailPage'),true);
+      create('비주얼로 추가',()=>copySelectedReferencesToVisual(selected.map(it=>it.id)));
       create('해제',clearBulkSelection);
     }else{
       create(toPdp?'전체 선택':'현재 검색결과 전체 선택',selectAllCurrentResults);
@@ -2797,7 +2876,18 @@ function cardNode(it,index=0){
   quick.title=detail?'레퍼런스 모음으로 즉시 이동':'상세페이지 모음으로 즉시 이동';
   quick.setAttribute('aria-label',quick.title);
   quick.onclick=(e)=>{e.stopPropagation();moveCardQuick(it.id,detail?'references':'detailPage');};
-  card.append(quick);
+  const actions=document.createElement('div');actions.className='card-quick-actions';
+  actions.append(quick);
+  if(!detail){
+    const visual=document.createElement('button');visual.type='button';visual.className='card-quick-visual';
+    const already=visualItems.some(v=>v.originReferenceId===it.id);
+    visual.textContent=already?'✓ 비주얼':'→ 비주얼로';
+    visual.title=already?'이미 비주얼 보관함에 있음':'비주얼 보관함에 독립 사본 추가';
+    visual.setAttribute('aria-label',visual.title);
+    visual.onclick=e=>{e.stopPropagation();copyReferenceToVisual(it.id);};
+    actions.append(visual);
+  }
+  card.append(actions);
   const del=document.createElement('button'); del.className='card-delete'; del.textContent='×'; del.onclick=(e)=>{e.stopPropagation(); deleteItem(it.id);}; card.appendChild(del);
   if(isDownloadableItem(it)){
     const dl=document.createElement('button');
@@ -3583,6 +3673,7 @@ function renderDetail(){
     <div class="detail-actions">
       <button id="detail-save-btn" type="button" class="detail-btn primary" onclick="saveDetailEdits()">수정 저장</button>
       <button type="button" class="detail-btn" onclick="moveItemCollection(selectedId,'detailPage')">상세페이지로 분류</button>
+      <button type="button" class="detail-btn" onclick="copyReferenceToVisual(selectedId)">비주얼로 추가</button>
       ${isDownloadableItem(it)?'<button class="detail-btn" onclick="downloadItemMedia(selectedId)">다운로드</button>':''}
       <button class="detail-btn" onclick="renderDetail()">되돌리기</button>
       <button class="detail-btn" style="color:var(--red)" onclick="deleteItem(selectedId)">삭제</button>
@@ -3840,6 +3931,10 @@ window.addEventListener('DOMContentLoaded',()=>{
   try{ cachedToken=restoreCachedDriveToken(); }catch(e){ console.warn(e); }
   clearLegacyBrowserApiKeys();
   loadLocal();
+  if(migrateLegacyVisualAssignments()){
+    try{saveLocal();setManualDrivePending(true);}
+    catch(error){console.warn('기존 폴더 지정 항목 변환 실패:',error);}
+  }
   initCopyCollection();
   const nav=document.querySelector('.collection-nav');
   const navResize=new ResizeObserver(positionCollectionIndicator);
