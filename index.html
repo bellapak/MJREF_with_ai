@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>레퍼런스 줍줍</title>
-<link rel="stylesheet" href="./styles.css?v=20261201-compact-areas">
+<link rel="stylesheet" href="./styles.css?v=20261216-visual-folders-v2">
 <!-- Google Fonts -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -237,6 +237,13 @@
       <div><span class="visual-eyebrow">VISUAL INBOX</span><h1 id="visual-title">비주얼 보관함</h1><p>설명보다 이미지가 먼저인 레퍼런스. 태그 없이 모아두세요.</p></div>
       <div class="visual-header-actions"><span id="visual-total">0개 보관</span><button class="tb-btn primary" type="button" onclick="document.getElementById('visual-file-input').click()">+ 비주얼 추가</button></div>
     </header>
+    <div class="visual-workspace">
+      <aside class="visual-folder-panel" aria-label="비주얼 폴더">
+        <div class="visual-folder-heading"><strong>폴더</strong><button type="button" onclick="createVisualFolder()">+ 새 폴더</button></div>
+        <div id="visual-folder-list" class="visual-folder-list"></div>
+        <p class="visual-folder-hint">카드를 폴더로 드래그하거나 여러 장을 선택해 한 번에 이동할 수 있습니다.</p>
+      </aside>
+      <div class="visual-workspace-main">
     <div id="visual-drop" class="visual-drop" ondragover="onVisualDragOver(event)" ondragleave="onVisualDragLeave(event)" ondrop="onVisualDrop(event)">
       <strong>이미지·영상 파일을 여기에 드롭</strong>
       <span>여러 장을 한 번에 올려도 각각 보관합니다 · 자동 태그 없음</span>
@@ -244,7 +251,11 @@
     </div>
     <input id="visual-file-input" type="file" accept="image/*,video/*" multiple hidden onchange="handleVisualFileInput(event)">
     <div class="visual-tools"><input id="visual-search" type="search" placeholder="제목·메모로 검색" aria-label="비주얼 보관함 검색" oninput="renderVisualGallery()"><small>일반 업로드에서도 <b>pur.</b> 또는 <b>rf.</b>로 시작하는 파일명은 이곳으로 자동 분류됩니다.</small></div>
+    <div id="visual-bulk-toolbar" class="visual-bulk-toolbar"></div>
+    <div id="visual-visible-count" class="visual-visible-count"></div>
     <div id="visual-gallery" class="visual-gallery" aria-live="polite"></div>
+      </div>
+    </div>
   </section>
 
   <section id="copy-page" hidden aria-labelledby="copy-page-title">
@@ -334,12 +345,14 @@
 <dialog id="visual-dialog" class="visual-dialog" aria-label="비주얼 레퍼런스 수정">
   <div class="visual-dialog-head"><strong>비주얼 보관함</strong><button type="button" aria-label="닫기" onclick="closeVisualDetail()">×</button></div>
   <div id="visual-detail-media" class="visual-detail-media"></div>
+  <p id="visual-source-note" class="visual-source-note"></p>
   <div class="visual-dialog-fields">
+    <label for="visual-edit-folder">보관 폴더<select id="visual-edit-folder"><option value="">미분류</option></select></label>
     <label>제목<input type="text" id="visual-edit-title" placeholder="비주얼 제목"></label>
     <label>메모 (선택)<textarea id="visual-edit-notes" rows="3" placeholder="나중에 기억할 포인트만 남겨두세요."></textarea></label>
     <label>출처 링크 (선택)<input type="url" id="visual-edit-link" placeholder="https://"></label>
   </div>
-  <div class="visual-dialog-actions"><button type="button" class="tb-btn" onclick="deleteVisualItem()">삭제</button><button type="button" class="tb-btn" onclick="moveVisualToReferences()">레퍼런스로 이동</button><button type="button" class="tb-btn primary" onclick="saveVisualDetail()">수정 저장</button></div>
+  <div class="visual-dialog-actions"><button id="visual-detail-delete" type="button" class="tb-btn" onclick="deleteVisualItem()">삭제</button><button id="visual-detail-origin" type="button" class="tb-btn" onclick="moveVisualToReferences()">레퍼런스로 이동</button><button id="visual-detail-save" type="button" class="tb-btn primary" onclick="saveVisualDetail()">수정 저장</button></div>
 </dialog>
 
   <!-- DETAIL PANEL -->
@@ -468,7 +481,7 @@
   aria-hidden="true"></div>
 
 
-<script src="./app.js?v=20261202-pdp-classification"></script>
+<script src="./app.js?v=20261216-visual-folders-v2"></script>
 <script src="./pdf-library.js?v=5"></script>
 </body>
 </html>
