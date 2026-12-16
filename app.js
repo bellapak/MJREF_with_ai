@@ -293,6 +293,9 @@ const DRIVE_ROOT_FOLDER_NAME='refboard-assets';
 const DRIVE_ASSET_FOLDER_NAME='assets';
 const DRIVE_DATA_FILE_NAME='refboard-data.json';
 const LS_KEY='refboard_v31_state';
+const VISUAL_LS_KEY='refboard_visual_v1';
+const VISUAL_DATA_FILE='refboard-visual-data.json';
+const VISUAL_ASSET_FOLDER='visual-assets';
 const GDRIVE_CLIENT_ID_KEY='refboard_google_client_id';
 const GDRIVE_TOKEN_STORE_KEY='refboard_google_access_token_v36';
 const GDRIVE_TOKEN_EXP_KEY='refboard_google_access_token_exp_v36';
@@ -302,6 +305,10 @@ const MANUAL_DRIVE_DIRTY_KEY='refboard_manual_drive_pending_v1';
 let groups=[];
 let categories=[];
 let items=[];
+let visualItems=[];
+let visualSelectedId=null;
+let visualDataFileId=null;
+let visualAssetFolderId=null;
 let copyNotes=[];
 let copyEditingId=null;
 let copyDriveLoading=false;
@@ -854,6 +861,7 @@ function loadLocal(){
     groups=Array.isArray(raw.groups)?raw.groups:[];
     categories=Array.isArray(raw.categories)?raw.categories:[];
     items=Array.isArray(raw.items)?raw.items.map(normalizeItem):[];
+    try{const v=JSON.parse(localStorage.getItem(VISUAL_LS_KEY)||'[]');visualItems=Array.isArray(v)?v.map(normalizeVisualItem):[];}catch(err){console.warn('비주얼 로컬 복원 오류:',err);visualItems=[];}
     copyNotes=normalizeCopyNotes(raw.copyNotes);
     state={groups,categories,items};
   }catch(e){ console.warn(e); }
@@ -876,6 +884,9 @@ function saveLocal(){
   const serialized=JSON.stringify(makePersistableState());
   localStorage.setItem(LS_KEY,serialized);
   if(localStorage.getItem(LS_KEY)!==serialized)throw new Error('브라우저에 저장된 값을 다시 확인하지 못했습니다.');
+  const visualSerialized=JSON.stringify(visualPersistableItems());
+  localStorage.setItem(VISUAL_LS_KEY,visualSerialized);
+  if(localStorage.getItem(VISUAL_LS_KEY)!==visualSerialized)throw new Error('비주얼 보관함의 로컬 저장에 실패했습니다.');
   updateAutosave('saved');
   return true;
 }
@@ -1349,6 +1360,22 @@ async function saveToDrive(silent=false){
       saveLocalBestEffort();
     }
 
+    // 비주얼 보관함 미디어는 일반 assets와 다른 폴더에 저장해 AI 분류 대상에서 제외합니다.
+    for(const it of visualItems){
+      if(it.driveFileId)continue;
+      currentMedia='비주얼 보관함: '+(it.title||it.fileName||it.id);
+      const blob=it._file||await getLocalBlob(it.localBlobKey);
+      if(!blob)throw new Error(currentMedia+' 원본 파일을 찾지 못했습니다.');
+      const folder=await ensureVisualAssetFolder();
+      const uploaded=await uploadBlobToDrive(blob,it.fileName||it.title||it.id,it.mimeType||blob.type||'application/octet-stream',folder);
+      it.driveFileId=uploaded.id;
+      it.mimeType=uploaded.mimeType||it.mimeType;
+      it.thumbnailLink=uploaded.thumbnailLink||it.thumbnailLink||'';
+      delete it._file;
+      completed++;
+      saveLocalBestEffort();
+    }
+    if(visualItems.some(it=>!it.driveFileId))throw new Error('비주얼 보관함 미디어 업로드가 완료되지 않았습니다.');
     // 아직 원본이 업로드되지 않은 미디어가 있으면 JSON만 먼저 저장하지 않습니다.
     const missing=[];
     items.forEach(it=>{
@@ -1376,6 +1403,7 @@ async function saveToDrive(silent=false){
     }
     currentMedia='레퍼런스 목록(JSON)';
     await uploadDataFile();
+    if(visualItems.length||visualDataFileId){currentMedia='비주얼 보관함 목록(JSON)';await uploadVisualIndexToDrive();}
     // 매체 및 JSON이 Drive에 안전하게 업로드된 다음에만 삭제 예약을 처리합니다.
     const pendingDeleteIds=[...getDeletedDriveIds()];
     if(pendingDeleteIds.length){
@@ -1482,7 +1510,9 @@ async function loadFromDrive(){
   const previousPendingDeletes=getDeletedDriveIds();
   copyDriveLoading=true;
   const previousCopies=copyNotes.map(note=>({...note}));
+  const previousVisualItems=visualItems;
   let legacyCopiesKept=false;
+  let visualLocalKept=false;
   try{
     // 명시적으로 불러오기를 선택한 경우 로컬 삭제 예약은 임시 해제합니다.
     // 불러오기 실패 시 기존 삭제 예약을 복원합니다.
@@ -1501,17 +1531,18 @@ async function loadFromDrive(){
     }else{ groups=[]; categories=[]; items=[]; legacyCopiesKept=copyNotes.length>0; }
     items=items.filter(it=>!collectDriveIdsFromItem(it).some(id=>deleted.has(id)));
     const sync=await syncItemsWithDriveAssets();
+    visualLocalKept=await loadVisualIndexFromDrive();
     normalizeCategoryGroups();
     ensureDefaultTaxonomy();
     saveLocal();
     persistDeletedDriveIds(new Set());
-    setManualDrivePending(legacyCopiesKept);
+    setManualDrivePending(legacyCopiesKept||visualLocalKept);
     resetCopyForm();
     renderAll();
     if(legacyCopiesKept) $('copy-form-status').textContent='기존 Drive 파일에 카피 항목이 없어 로컬 카피를 유지했습니다. Drive에 저장해 주세요.';
     showToast(`Drive 불러오기 완료 · 에셋 ${sync.total}개 / 연결 ${sync.linked}개 / 추가 ${sync.added}개${sync.merged?` / 중복 정리 ${sync.merged}개`:''}`,'success');
     return true;
-  }catch(e){ copyNotes=previousCopies; renderCopies(); console.error(e); persistDeletedDriveIds(previousPendingDeletes); showStorageFeedback('Drive 불러오기 실패 · '+(e.message||'알 수 없는 오류'),'error'); return false; }finally{copyDriveLoading=false;}
+  }catch(e){ copyNotes=previousCopies;visualItems=previousVisualItems;renderCopies();console.error(e);persistDeletedDriveIds(previousPendingDeletes);showStorageFeedback('Drive 불러오기 실패 · '+(e.message||'알 수 없는 오류'),'error');return false; }finally{copyDriveLoading=false;}
 }
 
 // Google Apps Script performs analysis independently. This static site only imports its Drive results.
@@ -1817,6 +1848,7 @@ function cachePendingLocalFiles(){
     collect(it);
     if(Array.isArray(it.carousel)) it.carousel.forEach(collect);
   });
+  visualItems.forEach(collect);
   return Promise.allSettled(jobs);
 }
 
@@ -2107,10 +2139,194 @@ function bindDriveMediaRemote(el,it,placeholder=''){
   else handleUnrecoverableMediaError(el);
 }
 
+// ─── 비주얼 보관함 (AI 분류/태그 설정과 분리) ───
+function visualFilenameMatch(name=''){return /^(?:pur|rf)(?:[.\s_-]|$)/i.test(String(name||''));}
+
+function normalizeVisualItem(raw={}){
+  const item=normalizeItem({...raw,collectionKind:'references',facets:{},catIds:[]});
+  item.collectionKind='visual';
+  item.facets={};
+  item.catIds=[];
+  return item;
+}
+
+function makeVisualItem(file){
+  const item=fileToItem(file,{collectionKind:'visual',sourceType:'visual_inbox'});
+  item.facets={};
+  item.catIds=[];
+  return item;
+}
+
+function visualPersistableItems(){
+  return visualItems.map(item=>{
+    const v={...item,collectionKind:'visual',facets:{},catIds:[]};
+    delete v._file;delete v.previewSrc;delete v._uploading;
+    if(typeof v.src==='string'&&v.src.startsWith('blob:'))v.src='';
+    return v;
+  });
+}
+
+async function ensureVisualAssetFolder(){
+  if(visualAssetFolderId)return visualAssetFolderId;
+  const root=await ensureDriveFolder();
+  let folder=await findDriveFile(VISUAL_ASSET_FOLDER,'application/vnd.google-apps.folder',root);
+  if(!folder){
+    folder=await (await driveFetch('https://www.googleapis.com/drive/v3/files?fields=id,name',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({name:VISUAL_ASSET_FOLDER,mimeType:'application/vnd.google-apps.folder',parents:[root]})
+    })).json();
+  }
+  visualAssetFolderId=folder.id;
+  return visualAssetFolderId;
+}
+
+async function uploadVisualIndexToDrive(){
+  const folder=await ensureDriveFolder();
+  if(!visualDataFileId){
+    const existing=await findDriveFile(VISUAL_DATA_FILE,'application/json',folder);
+    visualDataFileId=existing?.id||null;
+  }
+  const serialized=JSON.stringify({version:1,items:visualPersistableItems()},null,2);
+  const blob=new Blob([serialized],{type:'application/json'});
+  if(visualDataFileId){
+    await driveFetch('https://www.googleapis.com/upload/drive/v3/files/'+encodeURIComponent(visualDataFileId)+'?uploadType=media',
+      {method:'PATCH',headers:{'Content-Type':'application/json'},body:blob});
+  }else{
+    const uploaded=await uploadBlobToDrive(blob,VISUAL_DATA_FILE,'application/json',folder);
+    visualDataFileId=uploaded.id;
+  }
+  const check=await (await driveFetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(visualDataFileId)+'?alt=media',{cache:'no-store'})).text();
+  if(check!==serialized)throw new Error('비주얼 보관함 Drive 저장 내용을 재확인하지 못했습니다.');
+}
+
+async function loadVisualIndexFromDrive(){
+  const folder=await ensureDriveFolder();
+  const file=await findDriveFile(VISUAL_DATA_FILE,'application/json',folder);
+  visualDataFileId=file?.id||null;
+  if(!file)return visualItems.length>0;
+  const data=await (await driveFetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(file.id)+'?alt=media')).json();
+  if(!Array.isArray(data.items))throw new Error('비주얼 보관함 데이터 형식이 올바르지 않습니다.');
+  visualItems=data.items.map(normalizeVisualItem);
+  return false;
+}
+
+async function addVisualFiles(files,sourceType='visual_upload',navigate=true){
+  const accepted=[...(files||[])].filter(f=>/^(?:image|video)\//i.test(f.type||''));
+  if(!accepted.length){showToast('이미지 또는 영상만 추가할 수 있습니다.','error');return false;}
+  const previous=visualItems.slice();
+  accepted.forEach(f=>{const item=makeVisualItem(f);item.sourceType=sourceType;visualItems.push(item);});
+  if(!(await saveData())){visualItems=previous;return false;}
+  renderAll();
+  if(navigate)setCollectionPage('visuals');
+  showToast(`비주얼 ${accepted.length}개 저장 · Drive는 수동 저장`,'success');
+  return true;
+}
+
+async function handleVisualFileInput(event){
+  const files=[...(event.target?.files||[])];
+  if(event.target)event.target.value='';
+  if(files.length)await addVisualFiles(files,'visual_upload',true);
+}
+
+function onVisualDragOver(event){event.preventDefault();if(event.dataTransfer)event.dataTransfer.dropEffect='copy';$('visual-drop')?.classList.add('dragover');}
+
+function onVisualDragLeave(event){if(!event.currentTarget.contains(event.relatedTarget))$('visual-drop')?.classList.remove('dragover');}
+
+async function onVisualDrop(event){
+  event.preventDefault();event.stopPropagation();$('visual-drop')?.classList.remove('dragover');
+  await addVisualFiles([...(event.dataTransfer?.files||[])],'visual_drop',false);
+}
+
+function renderVisualGallery(){
+  const gallery=$('visual-gallery');if(!gallery)return;
+  if($('visual-total'))$('visual-total').textContent=visualItems.length+'개 보관';
+  if($('nav-visual-count'))$('nav-visual-count').textContent=String(visualItems.length);
+  if(collectionPage!=='visuals')return;
+  gallery.replaceChildren();
+  const q=($('visual-search')?.value||'').trim().toLocaleLowerCase();
+  const matches=visualItems.filter(item=>(item.title+' '+(item.notes||'')).toLocaleLowerCase().includes(q)).sort((a,b)=>b.ts-a.ts);
+  if(!matches.length){
+    const empty=document.createElement('p');empty.className='visual-empty';
+    empty.textContent=q?'검색 결과가 없습니다.':'모아둔 비주얼이 없습니다. 파일을 올리면 태그 없이 저장됩니다.';
+    gallery.appendChild(empty);return;
+  }
+  for(const item of matches){
+    const button=document.createElement('button');button.type='button';button.className='visual-card';
+    button.title=item.title||'비주얼 보기';
+    button.onclick=()=>openVisualDetail(item.id);
+    const preview=document.createElement(item.type==='video'?'video':'img');
+    preview.className='visual-card-media';preview.setAttribute('aria-hidden','true');
+    if(item.type==='video'){preview.muted=true;preview.playsInline=true;preview.preload='metadata';}
+    else preview.alt=item.title||'비주얼 레퍼런스';
+    button.appendChild(preview);
+    const name=document.createElement('span');name.className='visual-card-title';name.textContent=item.title||item.fileName||'제목 없음';
+    button.appendChild(name);gallery.appendChild(button);
+    bindDriveMedia(preview,item);
+  }
+}
+
+function openVisualDetail(id){
+  const item=visualItems.find(it=>it.id===id);if(!item)return;
+  visualSelectedId=id;
+  $('visual-edit-title').value=item.title||'';
+  $('visual-edit-notes').value=item.notes||'';
+  $('visual-edit-link').value=item.sourceUrl||'';
+  const media=$('visual-detail-media');media.replaceChildren();
+  const el=document.createElement(item.type==='video'?'video':'img');
+  if(item.type==='video'){el.controls=true;el.preload='metadata';}else el.alt=item.title||'보관된 비주얼';
+  media.appendChild(el);bindDriveMedia(el,item);
+  $('visual-dialog').showModal();
+}
+
+function closeVisualDetail(){
+  if($('visual-dialog')?.open)$('visual-dialog').close();
+  visualSelectedId=null;
+}
+
+async function saveVisualDetail(){
+  const it=visualItems.find(x=>x.id===visualSelectedId);if(!it)return;
+  const backup={title:it.title,notes:it.notes,sourceUrl:it.sourceUrl};
+  it.title=$('visual-edit-title').value.trim()||it.fileName||'비주얼';
+  it.notes=$('visual-edit-notes').value;
+  it.sourceUrl=$('visual-edit-link').value.trim();
+  if(!(await saveData())){Object.assign(it,backup);return;}
+  renderVisualGallery();closeVisualDetail();
+  showToast('비주얼 수정 저장 완료 · Drive 저장은 별도','success');
+}
+
+function deleteVisualItem(){
+  const it=visualItems.find(x=>x.id===visualSelectedId);if(!it)return;
+  if(!confirm('이 비주얼을 보관함에서 삭제할까요?'))return;
+  const previous=visualItems.slice(),deletedBefore=getDeletedDriveIds();
+  visualItems=visualItems.filter(x=>x.id!==it.id);
+  rememberDeletedDriveIds(collectDriveIdsFromItem(it));
+  try{saveLocal();setManualDrivePending(true);}
+  catch(err){visualItems=previous;persistDeletedDriveIds(deletedBefore);showToast('삭제를 저장하지 못했습니다.','error');return;}
+  closeVisualDetail();renderVisualGallery();
+  showToast('비주얼 삭제 예약 · Drive 저장 시 반영','success');
+}
+
+async function moveVisualToReferences(){
+  const idx=visualItems.findIndex(it=>it.id===visualSelectedId);if(idx<0)return;
+  const item=visualItems[idx];
+  visualItems.splice(idx,1);
+  item.collectionKind='references';
+  item.facets={...cleanFacets({}),hex:''};
+  items.push(item);
+  if(!(await saveData())){
+    items=items.filter(it=>it.id!==item.id);
+    item.collectionKind='visual';item.facets={};
+    visualItems.splice(idx,0,item);return;
+  }
+  closeVisualDetail();renderAll();setCollectionPage('references');
+  showToast('레퍼런스로 이동했습니다. 이제 분석 태그를 사용할 수 있습니다.','success');
+}
+
 // ─── UI & Rendering ───
 function renderAll(){
   renderFacetFilters();
   renderCopies();
+  renderVisualGallery();
   renderBoard();
   renderDetailPages();
   updateBulkToolbars();
@@ -2673,7 +2889,7 @@ function fileToItem(file, extra={}){
     carousel:Array.isArray(extra.carousel)?extra.carousel:[], ts:extra.ts||Date.now(), _file:file,
     socialMetrics:normalizeSocialMetrics(extra.socialMetrics)
   };
-  if(!isDetailPageItem(item))inheritTitleFacets(item);
+  if(extra.collectionKind!=='visual'&&!isDetailPageItem(item))inheritTitleFacets(item);
   saveLocalBlob(localBlobKey,file,{fileName:item.fileName,mimeType:item.mimeType}).catch(console.warn);
   return item;
 }
@@ -2748,23 +2964,29 @@ async function addQuickFiles(inputFiles, sourceType='quick_add'){
   const ignored=all.length-images.length-videos.length;
   if(!images.length&&!videos.length){showToast('이미지 또는 영상 파일만 추가할 수 있습니다.','error');return {carousel:0,single:0,ignored};}
 
+  const visualFiles=[...images,...videos].filter(file=>visualFilenameMatch(file.name));
+  const normalImages=images.filter(file=>!visualFilenameMatch(file.name));
+  const normalVideos=videos.filter(file=>!visualFilenameMatch(file.name));
   const previousItemIds=new Set(items.map(x=>x.id));
+  const previousVisualIds=new Set(visualItems.map(x=>x.id));
+  visualFiles.forEach(file=>visualItems.push(makeVisualItem(file)));
   let carousel=0;
-  if(images.length>=2){
-    items.push(quickCarouselFromFiles(images,sourceType));
+  if(normalImages.length>=2){
+    items.push(quickCarouselFromFiles(normalImages,sourceType));
     carousel=1;
-  }else if(images.length===1){
-    items.push(fileToItem(images[0],{sourceType}));
+  }else if(normalImages.length===1){
+    items.push(fileToItem(normalImages[0],{sourceType}));
   }
-  // 캐러셀은 이미지로만 구성합니다. 함께 드롭된 동영상은 개별 카드로 저장합니다.
-  videos.forEach(file=>items.push(fileToItem(file,{sourceType})));
+  // 기존 레퍼런스: 여러 이미지 → 캐러셀 / 영상 → 개별 등록.
+  normalVideos.forEach(file=>items.push(fileToItem(file,{sourceType})));
   if(!(await saveData())){
     items=items.filter(item=>previousItemIds.has(item.id));
+    visualItems=visualItems.filter(item=>previousVisualIds.has(item.id));
     return {carousel:0,single:0,ignored,error:'브라우저 저장 실패'};
   }
   renderAll();
-  const single=(images.length===1?1:0)+videos.length;
-  const summary=[carousel?`이미지 ${images.length}장 → 캐러셀 1개`:'',single?`단일 파일 ${single}개`:'',ignored?`지원하지 않는 파일 ${ignored}개 제외`:''].filter(Boolean).join(' · ');
+  const single=(normalImages.length===1?1:0)+normalVideos.length;
+  const summary=[carousel?`이미지 ${normalImages.length}장 → 캐러셀 1개`:'',single?`단일 파일 ${single}개`:'',visualFiles.length?`비주얼 보관함 ${visualFiles.length}개`:'',ignored?`지원하지 않는 파일 ${ignored}개 제외`:''].filter(Boolean).join(' · ');
   showToast(`${summary} 추가 완료 · Drive 저장은 수동입니다.`, 'success');
   showQuickAddResult(images.length+videos.length, !videos.length ? '장' : '개');
   return {carousel,single,ignored};
@@ -3402,25 +3624,30 @@ function positionCollectionIndicator(){
 }
 
 function setCollectionPage(page){
-  if(!['references','copies','detailPages','pdfs'].includes(page))page='references';
+  if(!['references','visuals','copies','detailPages','pdfs'].includes(page))page='references';
   collectionPage=page;
   const isCopy=collectionPage==='copies',isDetail=collectionPage==='detailPages';
   document.body.classList.toggle('copy-mode',isCopy);
   document.body.classList.toggle('pdp-mode',isDetail);
   const isPdf=collectionPage==='pdfs';
   document.body.classList.toggle('pdf-mode',isPdf);
+  const isVisual=collectionPage==='visuals';
+  document.body.classList.toggle('visual-mode',isVisual);
+  $('visual-page').hidden=!isVisual;
   $('pdf-page').hidden=!isPdf;
   $('copy-page').hidden=!isCopy;
   $('detail-page').hidden=!isDetail;
-  for(const name of ['references','copies','detailPages','pdfs']){
+  for(const name of ['references','visuals','copies','detailPages','pdfs']){
     const button=$('nav-'+name);
     if(name===collectionPage)button.setAttribute('aria-current','page');
     else button.removeAttribute('aria-current');
   }
   closeDetail();
+  closeVisualDetail();
   closeMobileSidebar();
   if(isCopy){renderCopies();renderCopyLinkPicker();}
   if(isDetail)renderDetailPages();
+  if(isVisual)renderVisualGallery();
   if(isPdf)loadPdfLibrary();
   $('reference-more').hidePopover();
   positionCollectionIndicator();
